@@ -58,5 +58,5 @@ export const TOOLS = deepFreeze([
     'ReverifyWithMitigationsInput', 'ReverifyResult'),
   tool('get_verification',
     'Fetch a stored verification run by id for Slack rendering or audit. Returns the full stored record: for a run created by reverify_with_mitigations that includes the ReverifyResult fields (baseline_verification_id, deltas, mitigations_applied). Only runs that belong to the calling organization are visible.',
-    'GetVerificationInput', 'VerificationResult'),
+    'GetVerificationInput', 'StoredVerification'),
 ]);

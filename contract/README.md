@@ -26,7 +26,7 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `get_capabilities` | `GetCapabilitiesInput` | `Capabilities` |
 | `verify_project` | `VerifyProjectInput` (= `ProjectArtifactBundle`) | `VerificationResult` |
 | `reverify_with_mitigations` | `ReverifyWithMitigationsInput` | `ReverifyResult` |
-| `get_verification` | `GetVerificationInput` | `VerificationResult` |
+| `get_verification` | `GetVerificationInput` | `StoredVerification` |
 
 Inputs are closed (`additionalProperties: false`, so typos and stray fields
 are rejected). Results and their result-only objects (`VerificationResult`,
@@ -41,9 +41,12 @@ Routing: `verify_project` carries `organization_id`, `project_id`,
 `reverify_with_mitigations` and `get_verification` take them as a nested
 `context` (`RequestContext`); `get_capabilities` takes only `organization_id`.
 
-`get_verification` returns the full stored record. For a run created by
-`reverify_with_mitigations` that record also carries the `ReverifyResult`
-fields, so it validates as `ReverifyResult`.
+`get_verification` returns the full stored record as a `StoredVerification`:
+a `VerificationResult` plus the five `ReverifyResult` fields
+(`baseline_verification_id`, the three deltas, `mitigations_applied`), which
+are all present for a reverify run and all absent for a verify run
+(`dependentRequired`). A reverify record with a missing or invalid field
+fails validation.
 
 ## Errors
 

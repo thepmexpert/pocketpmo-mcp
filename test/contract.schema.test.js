@@ -77,10 +77,10 @@ describe('schema document', () => {
       '$schema', '$id', '$defs', '$ref', '$comment', 'title', 'description', 'examples', 'default',
       'x-contract-version', 'x-semantics', 'type', 'enum', 'const', 'properties', 'required',
       'additionalProperties', 'minProperties', 'items', 'minItems', 'maxItems', 'uniqueItems',
-      'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format', 'propertyNames',
+      'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format', 'propertyNames', 'dependentRequired',
     ]);
     walk(SCHEMA, (node, at) => {
-      if (at.endsWith('/properties') || at.endsWith('/$defs')) return;
+      if (at.endsWith('/properties') || at.endsWith('/$defs') || at.endsWith('/dependentRequired')) return;
       for (const k of Object.keys(node)) assert.ok(SUPPORTED.has(k), `${at}: unsupported keyword ${k}`);
     });
   });
@@ -96,7 +96,7 @@ describe('schema document', () => {
     for (const name of ['ProjectArtifactBundle', 'WorkPackage', 'ThreePointEstimate', 'Mitigation', 'RAIDItem', 'Assumption', 'RequestContext']) {
       assert.ok(closed(name), `${name} must be closed`);
     }
-    for (const name of ['VerificationResult', 'ReverifyResult', 'Capabilities', 'ResolvedCalendar']) {
+    for (const name of ['VerificationResult', 'ReverifyResult', 'StoredVerification', 'Capabilities', 'ResolvedCalendar']) {
       assert.notEqual(SCHEMA.$defs[name].additionalProperties, false, `${name} must stay open`);
     }
   });
@@ -117,6 +117,17 @@ describe('schema document', () => {
     });
   });
 
+  test('StoredVerification = VerificationResult + optional ReverifyResult fields, all-or-none', () => {
+    const v = SCHEMA.$defs.VerificationResult;
+    const r = SCHEMA.$defs.ReverifyResult;
+    const st = SCHEMA.$defs.StoredVerification;
+    assert.deepEqual(st.properties, r.properties);
+    assert.deepEqual([...st.required].sort(), [...v.required].sort());
+    const extra = Object.keys(r.properties).filter((k) => !(k in v.properties)).sort();
+    assert.deepEqual(Object.keys(st.dependentRequired).sort(), extra);
+    for (const [k, needs] of Object.entries(st.dependentRequired)) assert.deepEqual([...needs, k].sort(), extra);
+  });
+
   test('TYPE_NAMES lists every def', () => {
     assert.deepEqual([...TYPE_NAMES].sort(), Object.keys(SCHEMA.$defs).sort());
   });
@@ -135,7 +146,7 @@ describe('MCP tool descriptors', () => {
       get_capabilities: ['GetCapabilitiesInput', 'Capabilities'],
       verify_project: ['VerifyProjectInput', 'VerificationResult'],
       reverify_with_mitigations: ['ReverifyWithMitigationsInput', 'ReverifyResult'],
-      get_verification: ['GetVerificationInput', 'VerificationResult'],
+      get_verification: ['GetVerificationInput', 'StoredVerification'],
     });
   });
 

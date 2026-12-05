@@ -144,6 +144,16 @@ function check(schema, value, path, ctx) {
     for (const req of schema.required ?? []) {
       if (!Object.hasOwn(value, req)) report(ctx, path, 'required', `missing required property "${req}"`);
     }
+    if (schema.dependentRequired) {
+      for (const [trigger, needs] of Object.entries(schema.dependentRequired)) {
+        if (!Object.hasOwn(value, trigger)) continue;
+        const missing = needs.filter((n) => !Object.hasOwn(value, n));
+        if (missing.length) {
+          report(ctx, path, 'dependentRequired', `"${trigger}" requires ${missing.map((n) => `"${n}"`).join(', ')}`);
+          break; // one issue per object: the reverify fields come as a set
+        }
+      }
+    }
     const keys = Object.keys(value);
     if (schema.minProperties !== undefined && keys.length < schema.minProperties) {
       report(ctx, path, 'minProperties', `must have at least ${schema.minProperties} properties`);
@@ -287,6 +297,7 @@ const SEMANTICS = {
 
   VerificationResult: checkResult,
   ReverifyResult: checkResult,
+  StoredVerification: checkResult,
 
   Capabilities(c, path, ctx) {
     if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {

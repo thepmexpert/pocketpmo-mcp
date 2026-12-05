@@ -16,7 +16,7 @@ Waffle is the staff.
 
 ```bash
 git clone <this repo> && cd pocketpmo-mcp   # no dependencies to install
-npm test                                     # 481 tests (needs Node ≥ 20.11 — see below)
+npm test                                     # 490 tests (needs Node ≥ 20.11 — see below)
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
 
@@ -185,7 +185,7 @@ lib/projects.js     JSON export-file store (tolerant loader)
 data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
-test/               481 tests (node:test, zero deps; run on Node ≥ 20.11)
+test/               490 tests (node:test, zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap

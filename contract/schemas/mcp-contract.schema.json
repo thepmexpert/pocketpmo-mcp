@@ -1040,6 +1040,204 @@
       ],
       "additionalProperties": true
     },
+    "StoredVerification": {
+      "type": "object",
+      "description": "get_verification output: the full stored run. A run created by reverify_with_mitigations carries all ReverifyResult fields; a verify_project run carries none of them.",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        },
+        "p10": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "P(finish <= target_go_live_date). Present only when a target was supplied."
+        },
+        "confidence_intervals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfidenceInterval"
+          },
+          "minItems": 1,
+          "maxItems": 99
+        },
+        "risk_drivers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RiskDriver"
+          },
+          "maxItems": 100
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "schedule_health_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "verified_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "estimate_elicitation": {
+          "$ref": "#/$defs/EstimateElicitation"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to this run in the PocketPMO web app."
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "p50_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p80_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p90_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "mitigations_applied": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "contract_version",
+        "verification_id",
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "slack_thread_ts",
+        "p10",
+        "p50",
+        "p80",
+        "p90",
+        "confidence_intervals",
+        "risk_drivers",
+        "critical_path",
+        "schedule_health_score",
+        "iterations",
+        "seed",
+        "duration_ms",
+        "verified_at",
+        "resolved_calendar",
+        "estimate_elicitation",
+        "web_app_url"
+      ],
+      "additionalProperties": true,
+      "dependentRequired": {
+        "baseline_verification_id": [
+          "p50_delta_days",
+          "p80_delta_days",
+          "p90_delta_days",
+          "mitigations_applied"
+        ],
+        "p50_delta_days": [
+          "baseline_verification_id",
+          "p80_delta_days",
+          "p90_delta_days",
+          "mitigations_applied"
+        ],
+        "p80_delta_days": [
+          "baseline_verification_id",
+          "p50_delta_days",
+          "p90_delta_days",
+          "mitigations_applied"
+        ],
+        "p90_delta_days": [
+          "baseline_verification_id",
+          "p50_delta_days",
+          "p80_delta_days",
+          "mitigations_applied"
+        ],
+        "mitigations_applied": [
+          "baseline_verification_id",
+          "p50_delta_days",
+          "p80_delta_days",
+          "p90_delta_days"
+        ]
+      }
+    },
     "Capabilities": {
       "type": "object",
       "properties": {
@@ -1216,7 +1414,8 @@
             "requires_target",
             "requires_upgrade_url",
             "reason_mismatch",
-            "cycle_closed"
+            "cycle_closed",
+            "dependentRequired"
           ]
         },
         "message": {
