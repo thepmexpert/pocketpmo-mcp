@@ -6,7 +6,7 @@
     "organization_id": "org_acme",
     "project_id": "proj_drugx",
     "slack_channel_id": "C0123ABCD",
-    "slack_thread_ts": "1796515200.000100",
+    "slack_thread_ts": "1796429100.000100",
     "p10": "2027-04-14",
     "p50": "2027-05-03",
     "p80": "2027-05-25",
@@ -99,7 +99,7 @@
     "web_app_url": "https://app.pocketpmo.com/verifications/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
     "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
     "p50_delta_days": -7,
-    "p80_delta_days": -14,
+    "p80_delta_days": -17,
     "p90_delta_days": -19,
     "mitigations_applied": [
       {

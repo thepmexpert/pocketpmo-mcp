@@ -47,8 +47,12 @@ describe('analyzeDependencies (INVALID_NETWORK_DAG detection)', () => {
   });
 
   test('deep chains do not overflow the stack', () => {
-    const chain = Array.from({ length: 5000 }, (_, i) => wp(`w${i}`, i ? [`w${i - 1}`] : []));
+    // w0 -> w1 -> ... -> wN: the first DFS start walks the whole chain.
+    const n = 100000;
+    const chain = Array.from({ length: n }, (_, i) => wp(`w${i}`, i < n - 1 ? [`w${i + 1}`] : []));
     assert.equal(analyzeDependencies(chain).cycle, null);
+    chain[n - 1].dependencies = ['w0'];
+    assert.equal(analyzeDependencies(chain).cycle.length, n + 1);
   });
 });
 
@@ -115,6 +119,22 @@ describe('confidentiality: issues never echo submitted values', () => {
     assert.ok(!text.includes('CONFIDENTIAL'), `leaked value in: ${text}`);
   });
 
+  test('a team_rationale key is never echoed, even when its value is invalid', () => {
+    const b = fixture('verify_project.input');
+    b.estimate_elicitation.team_rationale = { 'sk_live_key_as_map_key': '' };
+    const r = validate('VerifyProjectInput', b);
+    assert.equal(r.valid, false);
+    assert.deepEqual(r.issues.map((i) => i.path), ['/estimate_elicitation/team_rationale']);
+    assert.ok(!JSON.stringify(r.issues).includes('sk_live'));
+  });
+
+  test('every issue path uses only indices and contract property names', () => {
+    const b = fixture('verify_project.input');
+    b.estimate_elicitation.team_rationale = { 'wp-1': '', 'Weird Key!': 'x' };
+    b['Another Unknown'] = 1;
+    for (const i of validate('VerifyProjectInput', b).issues) assert.match(i.path, /^(\/([0-9]+|[a-z][a-z0-9_]*))*$/);
+  });
+
   test('an unknown property name is not echoed either', () => {
     const b = fixture('verify_project.input');
     b['sk_live_secret_key_name'] = 1;
@@ -129,6 +149,21 @@ describe('validator robustness', () => {
       assert.equal(r.valid, false);
       assert.equal(r.issues[0].rule, 'type');
     }
+  });
+
+  test('years 0-99 are real dates (no Date.UTC 1900 remap)', async () => {
+    const { isRealDate } = await import('../contract/index.js');
+    assert.equal(isRealDate('0099-12-31'), true);
+    assert.equal(isRealDate('0004-02-29'), true);
+    assert.equal(isRealDate('0001-02-29'), false);
+    assert.equal(isRealDate('2028-02-29'), true);
+    assert.equal(isRealDate('2027-02-29'), false);
+  });
+
+  test('a trailing newline never satisfies an anchored pattern', () => {
+    const r = validate('GetCapabilitiesInput', { organization_id: 'org_acme\n' });
+    assert.equal(r.valid, false);
+    assert.equal(r.issues[0].rule, 'pattern');
   });
 
   test('non-finite numbers are rejected', () => {

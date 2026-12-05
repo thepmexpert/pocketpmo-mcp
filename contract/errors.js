@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import { CONTRACT_VERSION } from './version.js';
-import { validate, deepFreeze } from './validate.js';
+import { SCHEMA, validate, deepFreeze } from './validate.js';
 
 const readJson = (name) => JSON.parse(fs.readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
 
@@ -43,13 +43,34 @@ export function errorInfo(code) {
 export function makeContractError(name, data = {}) {
   const info = BY_NAME.get(name);
   if (!info) throw new Error(`unknown contract error: ${String(name)}`);
-  const full = { ...data, error: info.name, retryable: info.retryable, contract_version: CONTRACT_VERSION };
+  // Allowlist: copy only the fields the code's *ErrorData type declares, so a
+  // stray request field or secret in `data` can never reach the client.
+  const declared = SCHEMA.$defs[DATA_TYPE[name]].properties;
+  const picked = {};
+  for (const key of Object.keys(data ?? {})) {
+    if (Object.hasOwn(declared, key)) picked[key] = data[key];
+  }
+  if (name === 'INVALID_PARAMS' && Array.isArray(picked.issues)) {
+    picked.issues = picked.issues.map((i) => ({ path: i?.path, rule: i?.rule, message: i?.message }));
+  }
+  const full = { ...picked, error: info.name, retryable: info.retryable, contract_version: CONTRACT_VERSION };
   const r = validate(DATA_TYPE[name], full);
   if (!r.valid) {
     const first = r.issues[0];
     throw new Error(`invalid error data for ${name}: ${first.rule} at ${first.path || '/'}`);
   }
   return { code: info.code, message: info.message, data: full };
+}
+
+/**
+ * The -32602 error for a failed validate() result. Prefer this over building
+ * INVALID_PARAMS by hand: issue paths and rules are constrained by the schema,
+ * and validator messages are fixed text that never echoes submitted values.
+ */
+export function invalidParamsError(result) {
+  const data = { issues: result.issues };
+  if (result.truncated) data.truncated = true;
+  return makeContractError('INVALID_PARAMS', data);
 }
 
 const TRANSPORT = new Set(RETRY_POLICY.retryable_transport_failures);

@@ -69,12 +69,20 @@ a second charge.
 ## Confidentiality
 
 Validation issues carry a JSON Pointer, a rule name and a fixed message. They
-never contain submitted values or unknown property names, so they can be
-returned and logged without leaking document contents or secrets. Error
-messages are fixed catalog strings. API keys travel in the connection
+never contain submitted values or submitted keys (unknown property names and
+map keys such as `team_rationale` ids are never echoed; paths hold only array
+indices and contract property names, which the schema enforces), so they can
+be returned and logged without leaking document contents or secrets. Error
+messages are fixed catalog strings. `makeContractError` copies only the
+fields its `*ErrorData` type declares; build `-32602` with
+`invalidParamsError(validate(...))` so issue messages are validator text. API keys travel in the connection
 config, never in payloads (an unknown `api_key` field is rejected).
 
 ## Changes from the 1.0.0 spec
+
+1.0.0 was a specification only: nothing implemented or shipped it, so 1.1.0
+makes no backward-compatibility promise to it. From 1.1.0 on, semver applies:
+breaking input changes need a major version.
 
 Agreed with David in the Phase 1 plan review (2026-12-05):
 
@@ -120,10 +128,14 @@ Dependency **cycles** are not a validation issue: servers detect them with
 ## Using it from Python (Phase 3)
 
 ```python
+import json
+from jsonschema import Draft202012Validator, FormatChecker
+
 schema = json.load(open("schemas/mcp-contract.schema.json"))
 validator = Draft202012Validator({**schema, "$ref": "#/$defs/VerificationResult"},
                                  format_checker=FormatChecker())
 ```
 
-The JS validator's cross-field rules (list above) are not in the schema;
+Every end-anchored pattern ends in `$(?!\n)`, because Python's `re.search`
+lets a bare `$` match before a trailing newline. The JS validator's cross-field rules (list above) are not in the schema;
 Waffle should check the ones it relies on, using the invalid fixtures as tests.

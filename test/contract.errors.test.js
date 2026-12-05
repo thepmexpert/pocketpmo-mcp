@@ -12,6 +12,8 @@ import {
   RETRY_POLICY,
   retryDecision,
   validate,
+  analyzeDependencies,
+  invalidParamsError,
 } from '../contract/index.js';
 
 const CONTRACT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'contract');
@@ -103,7 +105,42 @@ describe('makeContractError', () => {
   });
 
   test('a cycle from analyzeDependencies fits INVALID_NETWORK_DAG data', () => {
-    assert.equal(validate('InvalidNetworkDagErrorData', makeContractError('INVALID_NETWORK_DAG', { cycle: ['a', 'a'] }).data).valid, true);
+    const est = { optimistic: 1, most_likely: 2, pessimistic: 3 };
+    for (const wps of [
+      [{ id: 'a', dependencies: ['a'], estimate: est }],
+      [{ id: 'a', dependencies: ['c'] }, { id: 'b', dependencies: ['a'] }, { id: 'c', dependencies: ['b'] }],
+    ]) {
+      const { cycle } = analyzeDependencies(wps);
+      assert.ok(cycle);
+      assert.equal(validate('InvalidNetworkDagErrorData', makeContractError('INVALID_NETWORK_DAG', { cycle }).data).valid, true);
+    }
+  });
+
+  test('only declared fields reach the wire (allowlist)', () => {
+    const err = makeContractError('ENGINE_TIMEOUT', { timeout_ms: 10000, raw_bundle: { pid: 'secret' }, api_key: 'sk_live_x' });
+    assert.deepEqual(Object.keys(err.data).sort(), ['contract_version', 'error', 'retryable', 'timeout_ms']);
+  });
+
+  test('caller data cannot override error, retryable or contract_version', () => {
+    const err = makeContractError('UNAUTHORIZED', { error: 'SERVICE_UNAVAILABLE', retryable: true, contract_version: '9.9.9' });
+    assert.deepEqual(err.data, { error: 'UNAUTHORIZED', retryable: false, contract_version: CONTRACT_VERSION });
+  });
+
+  test('INVALID_PARAMS issues are re-projected and constrained', () => {
+    const ok = makeContractError('INVALID_PARAMS', { issues: [{ path: '/calendar/start_date', rule: 'format', message: 'm', value: 'secret' }] });
+    assert.deepEqual(ok.data.issues, [{ path: '/calendar/start_date', rule: 'format', message: 'm' }]);
+    assert.throws(() => makeContractError('INVALID_PARAMS', { issues: [{ path: '/team_rationale/sk_LIVE Key', rule: 'format', message: 'm' }] }), /invalid error data/);
+    assert.throws(() => makeContractError('INVALID_PARAMS', { issues: [{ path: '', rule: 'value was sk_live_x', message: 'm' }] }), /invalid error data/);
+  });
+
+  test('invalidParamsError wraps a validate() result, truncation included', () => {
+    const bundle = JSON.parse(fs.readFileSync(path.join(CONTRACT_DIR, 'fixtures/valid/verify_project.input.json'), 'utf8')).value;
+    bundle.work_packages = Array.from({ length: 300 }, (_, i) => ({ id: `w${i}` }));
+    const result = validate('VerifyProjectInput', bundle);
+    const err = invalidParamsError(result);
+    assert.equal(err.code, -32602);
+    assert.equal(err.data.issues.length, result.issues.length);
+    assert.equal(err.data.truncated, true);
   });
 });
 

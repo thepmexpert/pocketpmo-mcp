@@ -5,6 +5,7 @@ export {
   SCHEMA,
   TYPE_NAMES,
   MAX_ISSUES,
+  VALIDATION_RULES,
   validate,
   isRealDate,
   analyzeDependencies,
@@ -18,6 +19,7 @@ export {
   RETRY_POLICY,
   errorInfo,
   makeContractError,
+  invalidParamsError,
   retryDecision,
 } from './errors.js';
 export { TOOLS, TOOL_NAMES, schemaFor } from './tools.js';

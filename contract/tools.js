@@ -3,7 +3,7 @@
 
 import { SCHEMA, deepFreeze } from './validate.js';
 
-export const TOOL_NAMES = Object.freeze(['get_capabilities', 'verify_project', 'reverify_with_mitigations', 'get_verification']);
+export const TOOL_NAMES = Object.freeze([...SCHEMA.$defs.ToolName.enum]);
 
 /** A standalone JSON Schema for one contract type, bundling only the $defs it reaches. */
 export function schemaFor(typeName) {
@@ -27,9 +27,11 @@ export function schemaFor(typeName) {
   collect({ $ref: `#/$defs/${typeName}` });
   const $defs = {};
   for (const name of Object.keys(SCHEMA.$defs)) if (needed.has(name)) $defs[name] = structuredClone(SCHEMA.$defs[name]);
+  let root = SCHEMA.$defs[typeName];
+  while (root.$ref) root = SCHEMA.$defs[root.$ref.slice('#/$defs/'.length)];
   return {
     $schema: SCHEMA.$schema,
-    type: 'object',
+    ...(root.type !== undefined ? { type: structuredClone(root.type) } : {}),
     $ref: `#/$defs/${typeName}`,
     $defs,
   };

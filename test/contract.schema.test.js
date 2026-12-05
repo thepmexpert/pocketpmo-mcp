@@ -86,8 +86,13 @@ describe('schema document', () => {
   });
 
   test('inputs are closed (additionalProperties: false); outputs are open', () => {
-    const closed = (name) => SCHEMA.$defs[name].additionalProperties === false;
-    for (const t of TOOLS) assert.ok(closed(t.inputType) || SCHEMA.$defs[t.inputType].$ref, `${t.inputType} must be closed`);
+    const resolve = (name) => {
+      let def = SCHEMA.$defs[name];
+      while (def.$ref) def = SCHEMA.$defs[def.$ref.split('/').pop()];
+      return def;
+    };
+    const closed = (name) => resolve(name).additionalProperties === false;
+    for (const t of TOOLS) assert.ok(closed(t.inputType), `${t.inputType} must be closed`);
     for (const name of ['ProjectArtifactBundle', 'WorkPackage', 'ThreePointEstimate', 'Mitigation', 'RAIDItem', 'Assumption', 'RequestContext']) {
       assert.ok(closed(name), `${name} must be closed`);
     }
@@ -103,13 +108,23 @@ describe('schema document', () => {
     for (const k of v.required) assert.ok(r.required.includes(k), `ReverifyResult must require ${k}`);
   });
 
+  test('every end-anchored pattern also rejects a trailing newline in Python re.search', () => {
+    // Python's "$" matches before a final "\n"; "$(?!\n)" is end-of-input in both engines.
+    walk(SCHEMA, (node, at) => {
+      if (typeof node.pattern === 'string' && node.pattern.includes('$')) {
+        assert.ok(node.pattern.endsWith('$(?!\\n)'), `${at}: pattern must end with $(?!\\n)`);
+      }
+    });
+  });
+
   test('TYPE_NAMES lists every def', () => {
     assert.deepEqual([...TYPE_NAMES].sort(), Object.keys(SCHEMA.$defs).sort());
   });
 });
 
 describe('MCP tool descriptors', () => {
-  test('the four contract tools, in order', () => {
+  test('the four contract tools, in order, matching the ToolName enum', () => {
+    assert.deepEqual(TOOL_NAMES, SCHEMA.$defs.ToolName.enum);
     assert.deepEqual(TOOL_NAMES, ['get_capabilities', 'verify_project', 'reverify_with_mitigations', 'get_verification']);
     assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
   });
@@ -146,6 +161,8 @@ describe('MCP tool descriptors', () => {
     assert.equal(s.$ref, '#/$defs/Capabilities');
     assert.ok(s.$defs.Capabilities);
     assert.throws(() => schemaFor('Nope'), /unknown contract type/);
+    assert.equal(schemaFor('ContractVersion').type, 'string', 'root type follows the def');
+    assert.equal(schemaFor('VerifyProjectInput').type, 'object', 'aliases resolve to their target type');
     assert.equal(validate('GetCapabilitiesInput', { organization_id: 'org_acme' }).valid, true);
   });
 });

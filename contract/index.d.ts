@@ -240,13 +240,14 @@ export interface GetCapabilitiesInput {
 // ---------------------------------------------------------------------------
 
 export type ErrorName = "ENTITLEMENT_EXCEEDED" | "CALENDAR_NOT_FOUND" | "INVALID_NETWORK_DAG" | "ENGINE_TIMEOUT" | "NOT_ENTITLED" | "UNAUTHORIZED" | "VERIFICATION_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "INVALID_PARAMS";
+export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed";
 export type UserAction = "upgrade" | "fix_calendar" | "fix_dependencies" | "fix_input" | "reconnect" | "verify_once_connected" | "none";
 
 /** Never echoes submitted values. */
 export interface ValidationIssue {
-  /** JSON Pointer into the submitted params. */
+  /** JSON Pointer into the submitted params: indices and contract property names only. */
   path: string;
-  rule: string;
+  rule: ValidationRule;
   message: string;
 }
 
@@ -324,6 +325,7 @@ export declare const ERROR_CODES: Readonly<Record<ErrorName, number>>;
 export declare const ERROR_DATA_TYPES: Readonly<Record<ErrorName, string>>;
 export declare function errorInfo(code: unknown): ErrorCatalogEntry | null;
 export declare function makeContractError(name: ErrorName, data?: Record<string, unknown>): ContractRpcError;
+export declare function invalidParamsError(result: ValidationResult): ContractRpcError;
 
 // ---------------------------------------------------------------------------
 // Retry policy
@@ -368,6 +370,7 @@ export interface ToolDescriptor {
 export declare const SCHEMA: Readonly<Record<string, unknown>>;
 export declare const TYPE_NAMES: readonly ContractTypeName[];
 export declare const MAX_ISSUES: number;
+export declare const VALIDATION_RULES: readonly ValidationRule[];
 export declare const TOOLS: readonly ToolDescriptor[];
 export declare const TOOL_NAMES: readonly ToolName[];
 

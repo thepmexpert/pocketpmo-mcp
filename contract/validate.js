@@ -15,6 +15,8 @@ export const SCHEMA = deepFreeze(
 export const TYPE_NAMES = Object.freeze(Object.keys(SCHEMA.$defs));
 
 export const MAX_ISSUES = 100;
+export const VALIDATION_RULES = Object.freeze([...SCHEMA.$defs.ValidationIssue.properties.rule.enum]);
+const RULES = new Set(VALIDATION_RULES);
 
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
@@ -36,7 +38,9 @@ export function isRealDate(value) {
   const m = typeof value === 'string' ? DATE_RE.exec(value) : null;
   if (!m) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const t = new Date(Date.UTC(y, mo - 1, d));
+  // setUTCFullYear, not Date.UTC: Date.UTC maps years 0-99 to 1900-1999.
+  const t = new Date(0);
+  t.setUTCFullYear(y, mo - 1, d);
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
 
@@ -60,6 +64,7 @@ const typeMatches = (want, got) => want === got || (want === 'number' && got ===
 const escapePointer = (key) => key.replace(/~/g, '~0').replace(/\//g, '~1');
 
 function report(ctx, path, rule, message) {
+  if (!RULES.has(rule)) throw new Error(`contract bug: rule ${rule} is not in ValidationIssue.rule`);
   if (ctx.issues.length >= MAX_ISSUES) {
     ctx.truncated = true;
     return;
@@ -161,8 +166,9 @@ function check(schema, value, path, ctx) {
       if (schema.additionalProperties === false) {
         report(ctx, path, 'additionalProperties', 'has a property that is not in the contract');
       } else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
-        // Path uses the key: only reachable for propertyNames-checked id keys.
-        check(schema.additionalProperties, value[key], child, ctx);
+        // Map values (e.g. team_rationale): report at the map's path so the
+        // submitted key never appears in an issue.
+        check(schema.additionalProperties, value[key], path, ctx);
       }
     }
   }

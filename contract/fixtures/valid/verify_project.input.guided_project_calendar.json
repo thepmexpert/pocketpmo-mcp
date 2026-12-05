@@ -5,8 +5,8 @@
     "project_id": "proj_drugx",
     "project_name": "Pharma Launch Drug X",
     "slack_channel_id": "C0123ABCD",
-    "slack_thread_ts": "1796515200.000100",
-    "idempotency_key": "C0123ABCD:1796515200.000100:verify:1",
+    "slack_thread_ts": "1796429100.000100",
+    "idempotency_key": "C0123ABCD:1796429100.000100:verify:1",
     "pid": "# Pharma Launch Drug X\n\nObjective: launch Drug X in Ireland by 2027-06-01.",
     "calendar": {
       "country_code": "IE",
@@ -118,7 +118,7 @@
         }
       ],
       "team_rationale": {
-        "wp-1": "Delegate mode: inferred from the uploaded regulatory plan."
+        "wp-1": "Guided mode: regulatory workstream agreed 20/30/55 days in thread."
       }
     },
     "simulation": {
