@@ -1,0 +1,20 @@
+{
+  "type": "ReverifyWithMitigationsInput",
+  "expect": [
+    {
+      "path": "/mitigations",
+      "rule": "minItems"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "proj_drugx",
+      "slack_channel_id": "C0123ABCD",
+      "slack_thread_ts": "1796515200.000100"
+    },
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "idempotency_key": "C0123ABCD:1796515200.000100:reverify:1",
+    "mitigations": []
+  }
+}

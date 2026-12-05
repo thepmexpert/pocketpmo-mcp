@@ -1,0 +1,12 @@
+{
+  "type": "GetVerificationInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90"
+  }
+}

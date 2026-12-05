@@ -1,0 +1,23 @@
+{
+  "type": "Capabilities",
+  "value": {
+    "contract_version": "1.1.0",
+    "organization_id": "org_acme",
+    "verification_entitled": true,
+    "plan_tier": "enterprise",
+    "verifications_remaining": null,
+    "supported_country_codes": [
+      "DE",
+      "GB",
+      "IE",
+      "US"
+    ],
+    "tools": [
+      "get_capabilities",
+      "verify_project",
+      "reverify_with_mitigations",
+      "get_verification"
+    ],
+    "web_app_base_url": "https://app.pocketpmo.com"
+  }
+}
