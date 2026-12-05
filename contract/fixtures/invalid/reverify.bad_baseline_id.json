@@ -1,0 +1,38 @@
+{
+  "type": "ReverifyWithMitigationsInput",
+  "expect": [
+    {
+      "path": "/baseline_verification_id",
+      "rule": "pattern"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "proj_drugx",
+      "slack_channel_id": "C0123ABCD",
+      "slack_thread_ts": "1796429100.000100"
+    },
+    "baseline_verification_id": "not-a-uuid",
+    "idempotency_key": "C0123ABCD:1796429100.000100:reverify:1",
+    "mitigations": [
+      {
+        "id": "m-1",
+        "raid_item_id": "r-1",
+        "description": "Dual-source the regulatory supplier to cut delay risk.",
+        "risk_probability_delta": -0.25,
+        "impact_days_delta": -5,
+        "rationale": "A second supplier halves exposure to a single data request."
+      },
+      {
+        "id": "m-2",
+        "work_package_id": "wp-2",
+        "description": "Run supplier audits in parallel.",
+        "estimate_shift": {
+          "pessimistic": -10
+        },
+        "rationale": "Parallel audits remove the sequential worst case."
+      }
+    ]
+  }
+}

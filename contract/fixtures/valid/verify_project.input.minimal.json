@@ -1,0 +1,39 @@
+{
+  "type": "VerifyProjectInput",
+  "value": {
+    "organization_id": "org_acme",
+    "project_id": "proj_drugx",
+    "project_name": "Pharma Launch Drug X",
+    "slack_channel_id": "C0123ABCD",
+    "slack_thread_ts": "1796429100.000100",
+    "idempotency_key": "C0123ABCD:1796429100.000100:verify:1",
+    "pid": "# Pharma Launch Drug X\n\nObjective: launch Drug X in Ireland by 2027-06-01.",
+    "calendar": {
+      "country_code": "IE",
+      "start_date": "2027-01-11"
+    },
+    "work_packages": [
+      {
+        "id": "wp-1",
+        "name": "Regulatory dossier approval",
+        "estimate": {
+          "optimistic": 20,
+          "most_likely": 30,
+          "pessimistic": 55,
+          "distribution": "pert"
+        },
+        "dependencies": [],
+        "risk_categories": [
+          "regulatory"
+        ]
+      }
+    ],
+    "raid_log": [],
+    "estimate_elicitation": {
+      "mode": "assist",
+      "assumptions_ledger": []
+    },
+    "created_at": "2026-12-05T00:10:00Z",
+    "created_by": "U0ABCDEF1"
+  }
+}

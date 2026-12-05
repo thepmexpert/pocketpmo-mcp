@@ -1,0 +1,113 @@
+{
+  "type": "StoredVerification",
+  "expect": [
+    {
+      "path": "/mitigations_applied",
+      "rule": "minItems"
+    }
+  ],
+  "value": {
+    "contract_version": "1.1.0",
+    "verification_id": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "organization_id": "org_acme",
+    "project_id": "proj_drugx",
+    "slack_channel_id": "C0123ABCD",
+    "slack_thread_ts": "1796429100.000100",
+    "p10": "2027-04-14",
+    "p50": "2027-05-03",
+    "p80": "2027-05-25",
+    "p90": "2027-06-08",
+    "target_go_live_date": "2027-06-01",
+    "target_date_probability": 0.83,
+    "confidence_intervals": [
+      {
+        "percentile": 10,
+        "date": "2027-04-14"
+      },
+      {
+        "percentile": 50,
+        "date": "2027-05-03"
+      },
+      {
+        "percentile": 80,
+        "date": "2027-05-25"
+      },
+      {
+        "percentile": 90,
+        "date": "2027-06-08"
+      }
+    ],
+    "risk_drivers": [
+      {
+        "id": "rd-1",
+        "label": "Regulatory Dossier Approval",
+        "work_package_ids": [
+          "wp-1"
+        ],
+        "variance_contribution_pct": 42
+      },
+      {
+        "id": "rd-2",
+        "label": "Dual-Supplier Qualification",
+        "work_package_ids": [
+          "wp-2"
+        ],
+        "variance_contribution_pct": 28,
+        "notes": "Driven by r-1 via wp-1 predecessor."
+      }
+    ],
+    "critical_path": [
+      "wp-1",
+      "wp-2",
+      "wp-3"
+    ],
+    "schedule_health_score": 61,
+    "iterations": 10000,
+    "seed": 42,
+    "duration_ms": 812,
+    "verified_at": "2026-12-05T00:10:03Z",
+    "resolved_calendar": {
+      "country_code": "IE",
+      "source": "country",
+      "weekend_days": [
+        6,
+        7
+      ],
+      "holiday_count": 3,
+      "custom_non_working_day_count": 1
+    },
+    "estimate_elicitation": {
+      "mode": "delegate",
+      "assumptions_ledger": [
+        {
+          "id": "as-1",
+          "work_package_id": "wp-1",
+          "field": "pessimistic",
+          "value": "55",
+          "rationale": "The previous dossier took 11 weeks end to end.",
+          "confidence": "medium",
+          "source": "llm",
+          "timestamp": "2026-12-05T00:10:00Z"
+        },
+        {
+          "id": "as-2",
+          "field": "calendar",
+          "value": "IE",
+          "rationale": "Launch team is Dublin-based.",
+          "source": "document",
+          "timestamp": "2026-12-05T00:10:00Z"
+        }
+      ],
+      "team_rationale": {
+        "wp-1": "Delegate mode: inferred from the uploaded regulatory plan."
+      }
+    },
+    "web_app_url": "https://app.pocketpmo.com/verifications/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "p50_delta_days": -7,
+    "p80_delta_days": -17,
+    "p90_delta_days": -19,
+    "mitigations_applied": [],
+    "run_kind": "reverify"
+  }
+}

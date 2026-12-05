@@ -1,0 +1,425 @@
+// Zero-dependency validator for the subset of JSON Schema 2020-12 that
+// schemas/mcp-contract.schema.json uses, plus the cross-field rules a schema
+// cannot express (the "x-semantics" notes in the schema).
+//
+// Confidentiality: issues carry a JSON Pointer, a rule name and a fixed
+// message. They never contain submitted values or unknown property names, so
+// a server can return them to the client (and log them) without leaking
+// document contents or secrets.
+
+import fs from 'node:fs';
+
+export const SCHEMA = deepFreeze(
+  JSON.parse(fs.readFileSync(new URL('./schemas/mcp-contract.schema.json', import.meta.url), 'utf8')),
+);
+export const TYPE_NAMES = Object.freeze(Object.keys(SCHEMA.$defs));
+
+export const MAX_ISSUES = 100;
+export const VALIDATION_RULES = Object.freeze([...SCHEMA.$defs.ValidationIssue.properties.rule.enum]);
+const RULES = new Set(VALIDATION_RULES);
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_TIME_RE = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,9})?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+
+const FORMAT_HINT = { date: 'a real calendar date (YYYY-MM-DD)', 'date-time': 'an RFC 3339 timestamp with Z or an offset' };
+
+const patternCache = new Map();
+// Patterns come only from the frozen contract schema, never from input.
+const compiled = (pattern) => {
+  let re = patternCache.get(pattern);
+  if (!re) {
+    re = new RegExp(pattern, 'u');
+    patternCache.set(pattern, re);
+  }
+  return re;
+};
+
+export function isRealDate(value) {
+  const m = typeof value === 'string' ? DATE_RE.exec(value) : null;
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1) return false; // Python's date.fromisoformat has no year 0000
+  // setUTCFullYear, not Date.UTC: Date.UTC maps years 0-99 to 1900-1999.
+  const t = new Date(0);
+  t.setUTCFullYear(y, mo - 1, d);
+  return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
+}
+
+function isDateTime(value) {
+  const m = DATE_TIME_RE.exec(value);
+  return Boolean(m) && isRealDate(m[1]);
+}
+
+function jsonType(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  if (typeof v === 'number') {
+    if (!Number.isFinite(v)) return 'non-finite';
+    return Number.isInteger(v) ? 'integer' : 'number';
+  }
+  return typeof v;
+}
+
+const typeMatches = (want, got) => want === got || (want === 'number' && got === 'integer');
+
+const escapePointer = (key) => key.replace(/~/g, '~0').replace(/\//g, '~1');
+
+function report(ctx, path, rule, message) {
+  if (!RULES.has(rule)) throw new Error(`contract bug: rule ${rule} is not in ValidationIssue.rule`);
+  if (ctx.issues.length >= MAX_ISSUES) {
+    ctx.truncated = true;
+    return;
+  }
+  ctx.issues.push({ path, rule, message });
+}
+
+const defName = (ref) => ref.slice('#/$defs/'.length);
+
+function check(schema, value, path, ctx) {
+  if (ctx.truncated) return;
+  if (schema === true) return;
+  if (schema === false) {
+    report(ctx, path, 'not_allowed', 'must not be present');
+    return;
+  }
+
+  if (schema.$ref) {
+    const name = defName(schema.$ref);
+    const before = ctx.issues.length;
+    check(SCHEMA.$defs[name], value, path, ctx);
+    if (ctx.issues.length === before) ctx.visits.push({ name, value, path });
+  }
+
+  if (schema.type !== undefined) {
+    const got = jsonType(value);
+    const wants = Array.isArray(schema.type) ? schema.type : [schema.type];
+    if (!wants.some((w) => typeMatches(w, got))) {
+      report(ctx, path, 'type', `must be ${wants.join(' or ')}`);
+      return;
+    }
+  }
+
+  if ('const' in schema && value !== schema.const) {
+    report(ctx, path, 'const', `must equal ${JSON.stringify(schema.const)}`);
+    return;
+  }
+  if (schema.enum && !schema.enum.includes(value)) {
+    report(ctx, path, 'enum', `must be one of: ${schema.enum.join(', ')}`);
+    return;
+  }
+
+  if (typeof value === 'string') {
+    const len = [...value].length;
+    if (schema.minLength !== undefined && len < schema.minLength) report(ctx, path, 'minLength', `must be at least ${schema.minLength} characters`);
+    if (schema.maxLength !== undefined && len > schema.maxLength) report(ctx, path, 'maxLength', `must be at most ${schema.maxLength} characters`);
+    // One issue per string: format is only checked once the pattern holds.
+    if (schema.pattern !== undefined && !compiled(schema.pattern).test(value)) {
+      report(ctx, path, 'pattern', schema.format ? `must be ${FORMAT_HINT[schema.format]}` : 'does not match the required pattern');
+    } else if (schema.format === 'date' && !isRealDate(value)) {
+      report(ctx, path, 'format', `must be ${FORMAT_HINT.date}`);
+    } else if (schema.format === 'date-time' && !isDateTime(value)) {
+      report(ctx, path, 'format', `must be ${FORMAT_HINT['date-time']}`);
+    }
+  }
+
+  if (typeof value === 'number') {
+    if (schema.minimum !== undefined && value < schema.minimum) report(ctx, path, 'minimum', `must be >= ${schema.minimum}`);
+    if (schema.maximum !== undefined && value > schema.maximum) report(ctx, path, 'maximum', `must be <= ${schema.maximum}`);
+  }
+
+  if (Array.isArray(value)) {
+    if (schema.minItems !== undefined && value.length < schema.minItems) report(ctx, path, 'minItems', `must have at least ${schema.minItems} items`);
+    if (schema.maxItems !== undefined && value.length > schema.maxItems) {
+      report(ctx, path, 'maxItems', `must have at most ${schema.maxItems} items`);
+      return; // do not walk oversized arrays
+    }
+    if (schema.uniqueItems) {
+      const seen = new Set();
+      value.forEach((item, i) => {
+        const key = typeof item === 'object' && item !== null ? JSON.stringify(item) : `${typeof item}:${item}`;
+        if (seen.has(key)) report(ctx, `${path}/${i}`, 'uniqueItems', 'duplicates an earlier item');
+        seen.add(key);
+      });
+    }
+    if (schema.items) value.forEach((item, i) => check(schema.items, item, `${path}/${i}`, ctx));
+  }
+
+  if (schema.if !== undefined) {
+    // Evaluate "if" silently; only the chosen branch reports issues.
+    const probe = { issues: [], truncated: false, visits: [] };
+    check(schema.if, value, path, probe);
+    const branch = probe.issues.length === 0 && !probe.truncated ? schema.then : schema.else;
+    if (branch !== undefined) check(branch, value, path, ctx);
+  }
+
+  if (jsonType(value) === 'object') {
+    const props = schema.properties ?? {};
+    for (const req of schema.required ?? []) {
+      if (!Object.hasOwn(value, req)) report(ctx, path, 'required', `missing required property "${req}"`);
+    }
+    const keys = Object.keys(value);
+    if (schema.minProperties !== undefined && keys.length < schema.minProperties) {
+      report(ctx, path, 'minProperties', `must have at least ${schema.minProperties} properties`);
+    }
+    for (const key of keys) {
+      const child = `${path}/${escapePointer(key)}`;
+      if (Object.hasOwn(props, key)) {
+        check(props[key], value[key], child, ctx);
+        continue;
+      }
+      if (schema.propertyNames) {
+        const before = ctx.issues.length;
+        check(schema.propertyNames, key, path, ctx);
+        if (ctx.issues.length > before) {
+          // Re-label so the message refers to the key, not the value; no key echo.
+          ctx.issues.length = before;
+          report(ctx, path, 'propertyNames', 'has a property name that is not a valid id');
+          continue;
+        }
+      }
+      if (schema.additionalProperties === false) {
+        report(ctx, path, 'additionalProperties', 'has a property that is not in the contract');
+      } else if (schema.additionalProperties && typeof schema.additionalProperties === 'object') {
+        // Map values (e.g. team_rationale): report at the map's path so the
+        // submitted key never appears in an issue.
+        check(schema.additionalProperties, value[key], path, ctx);
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Semantic rules (run only when the structure is valid)
+// ---------------------------------------------------------------------------
+
+const ORDERED_PERCENTILES = [10, 50, 80, 90];
+
+function uniqueIds(items, basePath, ctx, field = 'id') {
+  const seen = new Set();
+  items.forEach((item, i) => {
+    if (seen.has(item[field])) report(ctx, `${basePath}/${i}/${field}`, 'unique_id', 'duplicates an earlier id');
+    seen.add(item[field]);
+  });
+}
+
+function checkResult(r, path, ctx) {
+  const p = { 10: r.p10, 50: r.p50, 80: r.p80, 90: r.p90 };
+  for (let i = 1; i < ORDERED_PERCENTILES.length; i += 1) {
+    const lo = ORDERED_PERCENTILES[i - 1];
+    const hi = ORDERED_PERCENTILES[i];
+    if (p[hi] < p[lo]) report(ctx, `${path}/p${hi}`, 'percentile_order', `p${hi} must not be earlier than p${lo}`);
+  }
+
+  const seenPct = new Map();
+  r.confidence_intervals.forEach((ci, i) => {
+    if (seenPct.has(ci.percentile)) {
+      report(ctx, `${path}/confidence_intervals/${i}/percentile`, 'unique_percentile', 'duplicates an earlier percentile');
+      return;
+    }
+    seenPct.set(ci.percentile, i);
+    if (p[ci.percentile] !== undefined && p[ci.percentile] !== ci.date) {
+      report(ctx, `${path}/confidence_intervals/${i}/date`, 'percentile_mismatch', `must equal p${ci.percentile}`);
+    }
+  });
+  if (ORDERED_PERCENTILES.some((pct) => !seenPct.has(pct))) {
+    report(ctx, `${path}/confidence_intervals`, 'percentile_missing', 'must include percentiles 10, 50, 80 and 90');
+  }
+  // Extra percentiles must keep dates non-decreasing. Pairs of standard
+  // percentiles are already covered by the p-field order check above.
+  const sorted = [...seenPct.entries()].sort((a, b) => a[0] - b[0]);
+  for (let i = 1; i < sorted.length; i += 1) {
+    const [loPct, loIdx] = sorted[i - 1];
+    const [hiPct, hiIdx] = sorted[i];
+    if (ORDERED_PERCENTILES.includes(loPct) && ORDERED_PERCENTILES.includes(hiPct)) continue;
+    if (r.confidence_intervals[hiIdx].date < r.confidence_intervals[loIdx].date) {
+      report(ctx, `${path}/confidence_intervals/${hiIdx}/date`, 'percentile_order', 'must not be earlier than a lower percentile');
+    }
+  }
+
+  const total = r.risk_drivers.reduce((s, d) => s + d.variance_contribution_pct, 0);
+  if (total > 100 + 1e-9) report(ctx, `${path}/risk_drivers`, 'variance_total', 'variance contributions must sum to 100 or less');
+
+  if (r.target_date_probability !== undefined && r.target_go_live_date === undefined) {
+    report(ctx, `${path}/target_date_probability`, 'requires_target', 'requires target_go_live_date');
+  }
+}
+
+const SEMANTICS = {
+  ThreePointEstimate(e, path, ctx) {
+    if (!(e.optimistic <= e.most_likely && e.most_likely <= e.pessimistic)) {
+      report(ctx, path, 'estimate_order', 'must satisfy optimistic <= most_likely <= pessimistic');
+    }
+  },
+
+  ScheduleCalendarConfig(c, path, ctx) {
+    if (c.target_go_live_date !== undefined && c.target_go_live_date < c.start_date) {
+      report(ctx, `${path}/target_go_live_date`, 'date_order', 'must not be before start_date');
+    }
+  },
+
+  ProjectArtifactBundle(b, path, ctx) {
+    uniqueIds(b.work_packages, `${path}/work_packages`, ctx);
+    uniqueIds(b.raid_log, `${path}/raid_log`, ctx);
+    uniqueIds(b.estimate_elicitation.assumptions_ledger, `${path}/estimate_elicitation/assumptions_ledger`, ctx);
+
+    const wpIds = new Set(b.work_packages.map((w) => w.id));
+    b.work_packages.forEach((w, i) => w.dependencies.forEach((d, j) => {
+      if (!wpIds.has(d)) report(ctx, `${path}/work_packages/${i}/dependencies/${j}`, 'unknown_reference', 'is not a work package id in this bundle');
+    }));
+    b.raid_log.forEach((r, i) => r.related_wp_ids.forEach((d, j) => {
+      if (!wpIds.has(d)) report(ctx, `${path}/raid_log/${i}/related_wp_ids/${j}`, 'unknown_reference', 'is not a work package id in this bundle');
+    }));
+    b.estimate_elicitation.assumptions_ledger.forEach((a, i) => {
+      if (a.work_package_id !== undefined && !wpIds.has(a.work_package_id)) {
+        report(ctx, `${path}/estimate_elicitation/assumptions_ledger/${i}/work_package_id`, 'unknown_reference', 'is not a work package id in this bundle');
+      }
+    });
+    const rationale = b.estimate_elicitation.team_rationale ?? {};
+    if (Object.keys(rationale).some((k) => !wpIds.has(k))) {
+      report(ctx, `${path}/estimate_elicitation/team_rationale`, 'unknown_reference', 'has a key that is not a work package id in this bundle');
+    }
+  },
+
+  Mitigation(m, path, ctx) {
+    const riskEffect = m.risk_probability_delta !== undefined || m.impact_days_delta !== undefined;
+    if (m.estimate_shift === undefined && !riskEffect) {
+      report(ctx, path, 'mitigation_effect', 'needs estimate_shift, risk_probability_delta or impact_days_delta');
+    }
+    if (m.work_package_id === undefined && m.raid_item_id === undefined) {
+      report(ctx, path, 'mitigation_target', 'needs work_package_id or raid_item_id');
+    } else if (m.estimate_shift !== undefined && m.work_package_id === undefined) {
+      report(ctx, path, 'mitigation_target', 'estimate_shift needs work_package_id');
+    } else if (riskEffect && m.raid_item_id === undefined) {
+      report(ctx, path, 'mitigation_target', 'risk deltas need raid_item_id');
+    }
+  },
+
+  ReverifyWithMitigationsInput(r, path, ctx) {
+    uniqueIds(r.mitigations, `${path}/mitigations`, ctx);
+  },
+
+  VerificationResult: checkResult,
+  ReverifyResult: checkResult,
+  StoredVerification: checkResult,
+
+  Capabilities(c, path, ctx) {
+    if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {
+      report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when verification is not entitled or the quota is used up');
+    }
+  },
+
+  EntitlementErrorData(d, path, ctx) {
+    const expected = d.error === 'NOT_ENTITLED' ? 'not_entitled' : 'quota_exhausted';
+    if (d.reason !== expected) report(ctx, `${path}/reason`, 'reason_mismatch', `must be "${expected}" for ${d.error}`);
+  },
+
+  InvalidNetworkDagErrorData(d, path, ctx) {
+    if (d.cycle[0] !== d.cycle[d.cycle.length - 1]) report(ctx, `${path}/cycle`, 'cycle_closed', 'must start and end with the same work package id');
+  },
+};
+
+/**
+ * Validate a value against a named contract type.
+ * @returns {{ valid: boolean, issues: {path: string, rule: string, message: string}[], truncated?: true }}
+ */
+export function validate(typeName, value) {
+  if (typeof typeName !== 'string' || !Object.hasOwn(SCHEMA.$defs, typeName)) {
+    throw new Error(`unknown contract type: ${String(typeName)}`);
+  }
+  const ctx = { issues: [], truncated: false, visits: [] };
+  check({ $ref: `#/$defs/${typeName}` }, value, '', ctx);
+  if (ctx.issues.length === 0) {
+    for (const { name, value: v, path } of ctx.visits) {
+      if (Object.hasOwn(SEMANTICS, name)) SEMANTICS[name](v, path, ctx);
+    }
+  }
+  const out = { valid: ctx.issues.length === 0, issues: ctx.issues };
+  if (ctx.truncated) out.truncated = true;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Helpers both sides use, so the semantics live in one place
+// ---------------------------------------------------------------------------
+
+/**
+ * Find dependency problems in a work package network. Edges point from a
+ * work package to its predecessors. Unknown predecessors are reported
+ * separately and ignored for cycle detection. Iterative (no recursion limit).
+ * @returns {{ cycle: string[] | null, unknown: {work_package_id: string, dependency: string}[] }}
+ */
+export function analyzeDependencies(workPackages) {
+  const byId = new Map();
+  for (const w of workPackages) if (!byId.has(w.id)) byId.set(w.id, w);
+
+  const unknown = [];
+  for (const w of workPackages) {
+    for (const d of w.dependencies) if (!byId.has(d)) unknown.push({ work_package_id: w.id, dependency: d });
+  }
+
+  const WHITE = 0;
+  const GREY = 1;
+  const BLACK = 2;
+  const color = new Map([...byId.keys()].map((k) => [k, WHITE]));
+  for (const start of byId.keys()) {
+    if (color.get(start) !== WHITE) continue;
+    const stack = [{ id: start, next: 0 }];
+    color.set(start, GREY);
+    while (stack.length) {
+      const top = stack[stack.length - 1];
+      const deps = byId.get(top.id).dependencies;
+      if (top.next < deps.length) {
+        const d = deps[top.next];
+        top.next += 1;
+        if (!byId.has(d)) continue;
+        if (color.get(d) === GREY) {
+          const from = stack.findIndex((f) => f.id === d);
+          return { cycle: [...stack.slice(from).map((f) => f.id), d], unknown };
+        }
+        if (color.get(d) === WHITE) {
+          color.set(d, GREY);
+          stack.push({ id: d, next: 0 });
+        }
+      } else {
+        color.set(top.id, BLACK);
+        stack.pop();
+      }
+    }
+  }
+  return { cycle: null, unknown };
+}
+
+const BOUNDS = ['optimistic', 'most_likely', 'pessimistic'];
+const ESTIMATE_MAX = SCHEMA.$defs.ThreePointEstimate.properties.pessimistic.maximum;
+
+/**
+ * Apply a Mitigation.estimate_shift. Shifts are signed deltas in working
+ * days, not absolute values. Rejects results that go negative, exceed the
+ * ThreePointEstimate maximum, or break O <= ML <= P. Never mutates its inputs.
+ */
+export function applyEstimateShift(estimate, shift) {
+  const next = { ...estimate };
+  for (const k of BOUNDS) if (shift[k] !== undefined) next[k] = estimate[k] + shift[k];
+  if (BOUNDS.some((k) => next[k] < 0)) return { ok: false, rule: 'minimum' };
+  if (BOUNDS.some((k) => next[k] > ESTIMATE_MAX)) return { ok: false, rule: 'maximum' };
+  if (!(next.optimistic <= next.most_likely && next.most_likely <= next.pessimistic)) return { ok: false, rule: 'estimate_order' };
+  return { ok: true, estimate: next };
+}
+
+/**
+ * Apply a mitigation's risk deltas to a RAID item. Probability is clamped to
+ * [0, 1] and impact to >= 0 (a mitigation can remove a risk, not invert it).
+ */
+export function applyRiskMitigation(item, mitigation) {
+  const probability = Math.min(1, Math.max(0, (item.probability ?? 0) + (mitigation.risk_probability_delta ?? 0)));
+  const impact_days = Math.max(0, (item.impact_days ?? 0) + (mitigation.impact_days_delta ?? 0));
+  return { probability, impact_days };
+}
+
+export function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}

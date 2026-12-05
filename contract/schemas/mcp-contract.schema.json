@@ -1,0 +1,1684 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.1.0/mcp-contract.schema.json",
+  "title": "PocketPMO x Agent Waffle shared MCP contract",
+  "x-contract-version": "1.1.0",
+  "$comment": "Source of truth for @pocketpmo/mcp-contract. Inputs are closed (additionalProperties: false); results are open so older clients tolerate newer servers.",
+  "$defs": {
+    "ContractVersion": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+      "description": "Semver of the contract the sender speaks."
+    },
+    "HttpsUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^https://(?=[^:/?#]{1,253}(?:[:/?#]|$))[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))?(?:[/?#][^\\s]*)?$(?!\\n)",
+      "description": "https URL with a dot-separated DNS hostname of at most 253 characters (labels 1-63 characters, no empty labels; numeric labels are not range-checked as IPv4) and an optional port 1-65535. IPv6 literals are not accepted."
+    },
+    "IsoDate": {
+      "type": "string",
+      "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+      "format": "date",
+      "description": "Calendar date YYYY-MM-DD (must exist)."
+    },
+    "IsoDateTime": {
+      "type": "string",
+      "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\.[0-9]{1,9})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$(?!\\n)",
+      "format": "date-time",
+      "description": "RFC 3339 timestamp with Z or a numeric offset."
+    },
+    "Seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "Unsigned 32-bit RNG seed."
+    },
+    "EstimationMode": {
+      "type": "string",
+      "enum": [
+        "guided",
+        "assist",
+        "delegate"
+      ]
+    },
+    "ConfidenceLevel": {
+      "type": "string",
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "DistributionType": {
+      "type": "string",
+      "enum": [
+        "pert",
+        "triangular",
+        "beta"
+      ]
+    },
+    "ToolName": {
+      "type": "string",
+      "enum": [
+        "get_capabilities",
+        "verify_project",
+        "reverify_with_mitigations",
+        "get_verification"
+      ]
+    },
+    "RequestContext": {
+      "type": "object",
+      "description": "Routing context (1 org : N Slack channels). reverify_with_mitigations and get_verification take it as a nested \"context\"; verify_project carries the same four fields at the top level of the bundle; get_capabilities takes only organization_id.",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "slack_thread_ts"
+      ],
+      "additionalProperties": false
+    },
+    "Assumption": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "work_package_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "field": {
+          "type": "string",
+          "enum": [
+            "optimistic",
+            "most_likely",
+            "pessimistic",
+            "dependency",
+            "risk",
+            "calendar"
+          ]
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "confidence": {
+          "$ref": "#/$defs/ConfidenceLevel"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "team",
+            "llm",
+            "document",
+            "template"
+          ]
+        },
+        "timestamp": {
+          "$ref": "#/$defs/IsoDateTime"
+        }
+      },
+      "required": [
+        "id",
+        "field",
+        "value",
+        "rationale",
+        "source",
+        "timestamp"
+      ],
+      "additionalProperties": false
+    },
+    "EstimateElicitation": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/EstimationMode"
+        },
+        "assumptions_ledger": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Assumption"
+          },
+          "maxItems": 5000
+        },
+        "team_rationale": {
+          "type": "object",
+          "description": "Work package id -> summary of team input.",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "template_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        }
+      },
+      "required": [
+        "mode",
+        "assumptions_ledger"
+      ],
+      "additionalProperties": false
+    },
+    "ThreePointEstimate": {
+      "type": "object",
+      "properties": {
+        "optimistic": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Working days."
+        },
+        "most_likely": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Working days."
+        },
+        "pessimistic": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Working days."
+        },
+        "distribution": {
+          "$ref": "#/$defs/DistributionType",
+          "description": "Defaults to \"pert\"."
+        }
+      },
+      "required": [
+        "optimistic",
+        "most_likely",
+        "pessimistic"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "optimistic <= most_likely <= pessimistic"
+      ]
+    },
+    "EstimateShift": {
+      "type": "object",
+      "description": "Signed deltas applied to a ThreePointEstimate (not absolute values). The shifted estimate must still satisfy 0 <= O <= ML <= P and stay within ThreePointEstimate bounds (each value <= 100000).",
+      "properties": {
+        "optimistic": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Signed change in working days."
+        },
+        "most_likely": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Signed change in working days."
+        },
+        "pessimistic": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Signed change in working days."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "WorkPackage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "estimate": {
+          "$ref": "#/$defs/ThreePointEstimate"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000,
+          "uniqueItems": true,
+          "description": "Predecessor work package ids (finish-to-start)."
+        },
+        "risk_categories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "maxItems": 50
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "estimate",
+        "dependencies",
+        "risk_categories"
+      ],
+      "additionalProperties": false
+    },
+    "RAIDItem": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "risk",
+            "assumption",
+            "issue",
+            "dependency"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "impact_days": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Schedule impact in working days if the risk fires."
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "mitigating",
+            "closed"
+          ]
+        },
+        "related_wp_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "title",
+        "description",
+        "status",
+        "related_wp_ids"
+      ],
+      "additionalProperties": false
+    },
+    "ScheduleCalendarConfig": {
+      "type": "object",
+      "properties": {
+        "country_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$(?!\\n)",
+          "description": "ISO 3166-1 alpha-2. National holidays only."
+        },
+        "calendar_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "Optional PocketPMO project calendar (overlay on the country calendar, stored server-side)."
+        },
+        "start_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "custom_non_working_days": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/IsoDate"
+          },
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "description": "Client-supplied overlay of extra non-working dates."
+        }
+      },
+      "required": [
+        "country_code",
+        "start_date"
+      ],
+      "additionalProperties": false
+    },
+    "SimulationOptions": {
+      "type": "object",
+      "properties": {
+        "iterations": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 100000,
+          "description": "Defaults to 10000."
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "ProjectArtifactBundle": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Same key -> same stored result, no second charge."
+        },
+        "pid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100000,
+          "description": "Markdown project initiation document."
+        },
+        "calendar": {
+          "$ref": "#/$defs/ScheduleCalendarConfig"
+        },
+        "work_packages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkPackage"
+          },
+          "minItems": 1,
+          "maxItems": 5000
+        },
+        "raid_log": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RAIDItem"
+          },
+          "maxItems": 5000
+        },
+        "gantt_mermaid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200000
+        },
+        "estimate_elicitation": {
+          "$ref": "#/$defs/EstimateElicitation"
+        },
+        "simulation": {
+          "$ref": "#/$defs/SimulationOptions"
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "created_by": {
+          "type": "string",
+          "pattern": "^[UWB][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack user id."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "project_name",
+        "slack_channel_id",
+        "slack_thread_ts",
+        "idempotency_key",
+        "pid",
+        "calendar",
+        "work_packages",
+        "raid_log",
+        "estimate_elicitation",
+        "created_at",
+        "created_by"
+      ],
+      "additionalProperties": false
+    },
+    "Mitigation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "work_package_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "raid_item_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "estimate_shift": {
+          "$ref": "#/$defs/EstimateShift"
+        },
+        "risk_probability_delta": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Signed; result clamped to [0, 1]."
+        },
+        "impact_days_delta": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Signed; result clamped to >= 0."
+        },
+        "rationale": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "rationale"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "at least one of estimate_shift, risk_probability_delta, impact_days_delta",
+        "estimate_shift requires work_package_id",
+        "risk_probability_delta / impact_days_delta require raid_item_id"
+      ]
+    },
+    "RiskDriver": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "work_package_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "variance_contribution_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "work_package_ids",
+        "variance_contribution_pct"
+      ],
+      "additionalProperties": true
+    },
+    "ConfidenceInterval": {
+      "type": "object",
+      "properties": {
+        "percentile": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 99
+        },
+        "date": {
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "percentile",
+        "date"
+      ],
+      "additionalProperties": true
+    },
+    "ResolvedCalendar": {
+      "type": "object",
+      "properties": {
+        "country_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$(?!\\n)"
+        },
+        "calendar_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "country",
+            "project"
+          ],
+          "description": "\"project\" when a PocketPMO project calendar overlay was applied."
+        },
+        "weekend_days": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "maxItems": 7,
+          "uniqueItems": true,
+          "description": "ISO weekdays (1 = Monday … 7 = Sunday)."
+        },
+        "holiday_count": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Holidays falling inside the simulated window."
+        },
+        "custom_non_working_day_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "country_code",
+        "source",
+        "weekend_days",
+        "holiday_count",
+        "custom_non_working_day_count"
+      ],
+      "additionalProperties": true
+    },
+    "VerificationResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        },
+        "p10": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "P(finish <= target_go_live_date). Present only when a target was supplied."
+        },
+        "confidence_intervals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfidenceInterval"
+          },
+          "minItems": 1,
+          "maxItems": 99
+        },
+        "risk_drivers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RiskDriver"
+          },
+          "maxItems": 100
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "schedule_health_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "verified_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "estimate_elicitation": {
+          "$ref": "#/$defs/EstimateElicitation"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to this run in the PocketPMO web app."
+        }
+      },
+      "required": [
+        "contract_version",
+        "verification_id",
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "slack_thread_ts",
+        "p10",
+        "p50",
+        "p80",
+        "p90",
+        "confidence_intervals",
+        "risk_drivers",
+        "critical_path",
+        "schedule_health_score",
+        "iterations",
+        "seed",
+        "duration_ms",
+        "verified_at",
+        "resolved_calendar",
+        "estimate_elicitation",
+        "web_app_url"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "p10 <= p50 <= p80 <= p90",
+        "confidence_intervals include 10/50/80/90 equal to the p-fields",
+        "sum(variance_contribution_pct) <= 100",
+        "target_date_probability requires target_go_live_date"
+      ]
+    },
+    "ReverifyResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        },
+        "p10": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "P(finish <= target_go_live_date). Present only when a target was supplied."
+        },
+        "confidence_intervals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfidenceInterval"
+          },
+          "minItems": 1,
+          "maxItems": 99
+        },
+        "risk_drivers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RiskDriver"
+          },
+          "maxItems": 100
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "schedule_health_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "verified_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "estimate_elicitation": {
+          "$ref": "#/$defs/EstimateElicitation"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to this run in the PocketPMO web app."
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "p50_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p80_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p90_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "mitigations_applied": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "contract_version",
+        "verification_id",
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "slack_thread_ts",
+        "p10",
+        "p50",
+        "p80",
+        "p90",
+        "confidence_intervals",
+        "risk_drivers",
+        "critical_path",
+        "schedule_health_score",
+        "iterations",
+        "seed",
+        "duration_ms",
+        "verified_at",
+        "resolved_calendar",
+        "estimate_elicitation",
+        "web_app_url",
+        "baseline_verification_id",
+        "p50_delta_days",
+        "p80_delta_days",
+        "p90_delta_days",
+        "mitigations_applied"
+      ],
+      "additionalProperties": true
+    },
+    "StoredVerification": {
+      "type": "object",
+      "description": "get_verification output: the full stored run. run_kind \"reverify\" (created by reverify_with_mitigations) requires every ReverifyResult field; run_kind \"verify\" (created by verify_project) forbids them.",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
+          "description": "Slack thread root ts."
+        },
+        "p10": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "P(finish <= target_go_live_date). Present only when a target was supplied."
+        },
+        "confidence_intervals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConfidenceInterval"
+          },
+          "minItems": 1,
+          "maxItems": 99
+        },
+        "risk_drivers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RiskDriver"
+          },
+          "maxItems": 100
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "schedule_health_score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "duration_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "verified_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "estimate_elicitation": {
+          "$ref": "#/$defs/EstimateElicitation"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to this run in the PocketPMO web app."
+        },
+        "run_kind": {
+          "type": "string",
+          "enum": [
+            "verify",
+            "reverify"
+          ],
+          "description": "Server-set: which tool created this run. Decides whether the ReverifyResult fields are present."
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "p50_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p80_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "p90_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days; negative = improvement."
+        },
+        "mitigations_applied": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "contract_version",
+        "verification_id",
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "slack_thread_ts",
+        "p10",
+        "p50",
+        "p80",
+        "p90",
+        "confidence_intervals",
+        "risk_drivers",
+        "critical_path",
+        "schedule_health_score",
+        "iterations",
+        "seed",
+        "duration_ms",
+        "verified_at",
+        "resolved_calendar",
+        "estimate_elicitation",
+        "web_app_url",
+        "run_kind"
+      ],
+      "additionalProperties": true,
+      "if": {
+        "properties": {
+          "run_kind": {
+            "const": "reverify"
+          }
+        },
+        "required": [
+          "run_kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "baseline_verification_id",
+          "p50_delta_days",
+          "p80_delta_days",
+          "p90_delta_days",
+          "mitigations_applied"
+        ]
+      },
+      "else": {
+        "properties": {
+          "baseline_verification_id": false,
+          "p50_delta_days": false,
+          "p80_delta_days": false,
+          "p90_delta_days": false,
+          "mitigations_applied": false
+        }
+      }
+    },
+    "Capabilities": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "verification_entitled": {
+          "type": "boolean"
+        },
+        "plan_tier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "verifications_remaining": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "null = unlimited."
+        },
+        "supported_country_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$(?!\\n)"
+          },
+          "maxItems": 300,
+          "uniqueItems": true
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolName"
+          },
+          "uniqueItems": true
+        },
+        "upgrade_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "web_app_base_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "contract_version",
+        "organization_id",
+        "verification_entitled",
+        "plan_tier",
+        "verifications_remaining",
+        "supported_country_codes",
+        "tools",
+        "web_app_base_url"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "upgrade_url required when not entitled or verifications_remaining is 0"
+      ]
+    },
+    "VerifyProjectInput": {
+      "$ref": "#/$defs/ProjectArtifactBundle",
+      "description": "verify_project input: a ProjectArtifactBundle."
+    },
+    "ReverifyWithMitigationsInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/RequestContext"
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "mitigations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "context",
+        "baseline_verification_id",
+        "idempotency_key",
+        "mitigations"
+      ],
+      "additionalProperties": false
+    },
+    "GetVerificationInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/RequestContext"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "context",
+        "verification_id"
+      ],
+      "additionalProperties": false
+    },
+    "GetCapabilitiesInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        }
+      },
+      "required": [
+        "organization_id"
+      ],
+      "additionalProperties": false
+    },
+    "ValidationIssue": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1000,
+          "pattern": "^(/([0-9]+|[a-z][a-z0-9_]*))*$(?!\\n)",
+          "description": "JSON Pointer into the submitted params: array indices and contract property names only, never submitted keys."
+        },
+        "rule": {
+          "type": "string",
+          "enum": [
+            "type",
+            "const",
+            "enum",
+            "minLength",
+            "maxLength",
+            "pattern",
+            "format",
+            "minimum",
+            "maximum",
+            "minItems",
+            "maxItems",
+            "uniqueItems",
+            "required",
+            "minProperties",
+            "propertyNames",
+            "additionalProperties",
+            "estimate_order",
+            "date_order",
+            "unique_id",
+            "unknown_reference",
+            "mitigation_effect",
+            "mitigation_target",
+            "percentile_order",
+            "unique_percentile",
+            "percentile_mismatch",
+            "percentile_missing",
+            "variance_total",
+            "requires_target",
+            "requires_upgrade_url",
+            "reason_mismatch",
+            "cycle_closed",
+            "not_allowed"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "Fixed validator text built from the schema; never echoes submitted values."
+        }
+      },
+      "required": [
+        "path",
+        "rule",
+        "message"
+      ],
+      "additionalProperties": true
+    },
+    "EntitlementErrorData": {
+      "type": "object",
+      "description": "Data for -32001 (quota_exhausted) and -32005 (not_entitled).",
+      "properties": {
+        "error": {
+          "type": "string",
+          "enum": [
+            "ENTITLEMENT_EXCEEDED",
+            "NOT_ENTITLED"
+          ]
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "quota_exhausted",
+            "not_entitled"
+          ]
+        },
+        "plan_tier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "verifications_remaining": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "upgrade_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "reason"
+      ],
+      "additionalProperties": true
+    },
+    "CalendarNotFoundErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "CALENDAR_NOT_FOUND"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "country_code": {
+          "type": "string",
+          "maxLength": 8
+        },
+        "calendar_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "supported_country_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$(?!\\n)"
+          },
+          "maxItems": 300
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "supported_country_codes"
+      ],
+      "additionalProperties": true
+    },
+    "InvalidNetworkDagErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "INVALID_NETWORK_DAG"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "cycle": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "minItems": 2,
+          "maxItems": 5001,
+          "description": "Closed path of work package ids (first == last)."
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "cycle"
+      ],
+      "additionalProperties": true
+    },
+    "EngineTimeoutErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "ENGINE_TIMEOUT"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "timeout_ms": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "timeout_ms"
+      ],
+      "additionalProperties": true
+    },
+    "ServiceUnavailableErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "SERVICE_UNAVAILABLE"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "retry_after_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version"
+      ],
+      "additionalProperties": true
+    },
+    "UnauthorizedErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "UNAUTHORIZED"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version"
+      ],
+      "additionalProperties": true
+    },
+    "VerificationNotFoundErrorData": {
+      "type": "object",
+      "description": "Also returned for a verification that belongs to another organization, so existence is never leaked.",
+      "properties": {
+        "error": {
+          "const": "VERIFICATION_NOT_FOUND"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "verification_id"
+      ],
+      "additionalProperties": true
+    },
+    "InvalidParamsErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "INVALID_PARAMS"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ValidationIssue"
+          },
+          "maxItems": 100
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "issues"
+      ],
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "type": "GetCapabilitiesInput",
+  "value": {
+    "organization_id": "org_acme"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "max_retries": 3,
+  "backoff_ms": [500, 1500, 3500],
+  "attempt_timeout_ms": 15000,
+  "retryable_codes": [-32004, -32500],
+  "retryable_transport_failures": ["timeout", "disconnected"],
+  "on_exhausted": "verify_once_connected"
+}

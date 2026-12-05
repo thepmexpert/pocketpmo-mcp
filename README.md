@@ -16,7 +16,7 @@ Waffle is the staff.
 
 ```bash
 git clone <this repo> && cd pocketpmo-mcp   # no dependencies to install
-npm test                                     # 293 tests (needs Node ≥ 20.11 — see below)
+npm test                                     # 500 tests (needs Node ≥ 20.11 — see below)
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
 
@@ -84,6 +84,15 @@ claims; a non-finite stored error is excluded from its series, never
 propagated. Older exports without a `calibrationTrail` key read as an
 honest `no_trail` status, never an error. The entry list in a response is
 capped at 20 (newest first) and the cap is reported.
+
+## Shared contract with Agent Waffle (`contract/`)
+
+`contract/` is `@pocketpmo/mcp-contract` 1.1.0: the shared types, JSON
+Schema, error codes, retry policy and golden fixtures for the Waffle ×
+PocketPMO verification tools (`get_capabilities`, `verify_project`,
+`reverify_with_mitigations`, `get_verification`). It defines the contract
+only; the verification engine is implemented separately against it. See
+[`contract/README.md`](contract/README.md).
 
 ## Register with Hermes
 
@@ -175,7 +184,8 @@ lib/calibration.js  calibration trail metrics (port of the app's calibrationMetr
 lib/projects.js     JSON export-file store (tolerant loader)
 data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
-test/               293 tests (node:test, zero deps; run on Node ≥ 20.11)
+contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
+test/               500 tests (node:test, zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap

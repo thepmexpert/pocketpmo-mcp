@@ -1,0 +1,136 @@
+{
+  "type": "VerifyProjectInput",
+  "expect": [
+    {
+      "path": "/calendar/country_code",
+      "rule": "pattern"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "project_id": "proj_drugx",
+    "project_name": "Pharma Launch Drug X",
+    "slack_channel_id": "C0123ABCD",
+    "slack_thread_ts": "1796429100.000100",
+    "idempotency_key": "C0123ABCD:1796429100.000100:verify:1",
+    "pid": "# Pharma Launch Drug X\n\nObjective: launch Drug X in Ireland by 2027-06-01.",
+    "calendar": {
+      "country_code": "ie",
+      "start_date": "2027-01-11",
+      "target_go_live_date": "2027-06-01",
+      "custom_non_working_days": [
+        "2027-04-02"
+      ]
+    },
+    "work_packages": [
+      {
+        "id": "wp-1",
+        "name": "Regulatory dossier approval",
+        "estimate": {
+          "optimistic": 20,
+          "most_likely": 30,
+          "pessimistic": 55,
+          "distribution": "pert"
+        },
+        "dependencies": [],
+        "risk_categories": [
+          "regulatory"
+        ]
+      },
+      {
+        "id": "wp-2",
+        "name": "Dual-supplier qualification",
+        "description": "Qualify a second API supplier.",
+        "estimate": {
+          "optimistic": 15,
+          "most_likely": 25,
+          "pessimistic": 45
+        },
+        "dependencies": [
+          "wp-1"
+        ],
+        "risk_categories": [
+          "supplier"
+        ],
+        "resources": [
+          "Supply chain lead"
+        ]
+      },
+      {
+        "id": "wp-3",
+        "name": "Launch readiness",
+        "estimate": {
+          "optimistic": 10,
+          "most_likely": 12,
+          "pessimistic": 20,
+          "distribution": "triangular"
+        },
+        "dependencies": [
+          "wp-1",
+          "wp-2"
+        ],
+        "risk_categories": [
+          "technical"
+        ]
+      }
+    ],
+    "raid_log": [
+      {
+        "id": "r-1",
+        "type": "risk",
+        "title": "Regulator requests additional data",
+        "description": "Historic rate of information requests on similar dossiers.",
+        "probability": 0.4,
+        "impact_days": 15,
+        "owner": "Head of Regulatory",
+        "status": "open",
+        "related_wp_ids": [
+          "wp-1"
+        ]
+      },
+      {
+        "id": "a-1",
+        "type": "assumption",
+        "title": "Supplier B has Q1 capacity",
+        "description": "Confirmed verbally, not contracted.",
+        "status": "open",
+        "related_wp_ids": [
+          "wp-2"
+        ]
+      }
+    ],
+    "gantt_mermaid": "gantt\n  title Drug X\n  section Regulatory\n  Dossier :wp1, 2027-01-11, 30d",
+    "estimate_elicitation": {
+      "mode": "delegate",
+      "assumptions_ledger": [
+        {
+          "id": "as-1",
+          "work_package_id": "wp-1",
+          "field": "pessimistic",
+          "value": "55",
+          "rationale": "The previous dossier took 11 weeks end to end.",
+          "confidence": "medium",
+          "source": "llm",
+          "timestamp": "2026-12-05T00:10:00Z"
+        },
+        {
+          "id": "as-2",
+          "field": "calendar",
+          "value": "IE",
+          "rationale": "Launch team is Dublin-based.",
+          "source": "document",
+          "timestamp": "2026-12-05T00:10:00Z"
+        }
+      ],
+      "team_rationale": {
+        "wp-1": "Delegate mode: inferred from the uploaded regulatory plan."
+      }
+    },
+    "simulation": {
+      "iterations": 10000,
+      "seed": 42
+    },
+    "created_at": "2026-12-05T00:10:00Z",
+    "created_by": "U0ABCDEF1"
+  }
+}

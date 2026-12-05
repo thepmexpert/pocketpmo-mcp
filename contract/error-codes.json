@@ -1,0 +1,68 @@
+{
+  "contract_version": "1.1.0",
+  "errors": [
+    {
+      "code": -32001,
+      "name": "ENTITLEMENT_EXCEEDED",
+      "message": "PocketPMO verification quota for this organization is used up",
+      "retryable": false,
+      "user_action": "upgrade"
+    },
+    {
+      "code": -32002,
+      "name": "CALENDAR_NOT_FOUND",
+      "message": "No working-day calendar for the requested country or project calendar",
+      "retryable": false,
+      "user_action": "fix_calendar"
+    },
+    {
+      "code": -32003,
+      "name": "INVALID_NETWORK_DAG",
+      "message": "Dependency loop detected in work_packages",
+      "retryable": false,
+      "user_action": "fix_dependencies"
+    },
+    {
+      "code": -32004,
+      "name": "ENGINE_TIMEOUT",
+      "message": "Simulation exceeded the engine time limit",
+      "retryable": true,
+      "user_action": "verify_once_connected"
+    },
+    {
+      "code": -32005,
+      "name": "NOT_ENTITLED",
+      "message": "This organization is not licensed for PocketPMO verification",
+      "retryable": false,
+      "user_action": "upgrade"
+    },
+    {
+      "code": -32006,
+      "name": "UNAUTHORIZED",
+      "message": "PocketPMO credentials are missing, invalid or revoked",
+      "retryable": false,
+      "user_action": "reconnect"
+    },
+    {
+      "code": -32007,
+      "name": "VERIFICATION_NOT_FOUND",
+      "message": "No verification with that id for this organization",
+      "retryable": false,
+      "user_action": "none"
+    },
+    {
+      "code": -32500,
+      "name": "SERVICE_UNAVAILABLE",
+      "message": "PocketPMO engine temporarily unavailable",
+      "retryable": true,
+      "user_action": "verify_once_connected"
+    },
+    {
+      "code": -32602,
+      "name": "INVALID_PARAMS",
+      "message": "Params do not satisfy the contract schema",
+      "retryable": false,
+      "user_action": "fix_input"
+    }
+  ]
+}
