@@ -125,6 +125,7 @@
         },
         "rationale": "Parallel audits remove the sequential worst case."
       }
-    ]
+    ],
+    "run_kind": "reverify"
   }
 }

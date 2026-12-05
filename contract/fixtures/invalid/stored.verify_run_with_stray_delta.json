@@ -2,8 +2,8 @@
   "type": "StoredVerification",
   "expect": [
     {
-      "path": "",
-      "rule": "dependentRequired"
+      "path": "/p50_delta_days",
+      "rule": "not_allowed"
     }
   ],
   "value": {
@@ -103,6 +103,7 @@
       }
     },
     "web_app_url": "https://app.pocketpmo.com/verifications/3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "run_kind": "verify",
     "p50_delta_days": -3
   }
 }

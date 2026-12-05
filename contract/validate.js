@@ -77,6 +77,11 @@ const defName = (ref) => ref.slice('#/$defs/'.length);
 
 function check(schema, value, path, ctx) {
   if (ctx.truncated) return;
+  if (schema === true) return;
+  if (schema === false) {
+    report(ctx, path, 'not_allowed', 'must not be present');
+    return;
+  }
 
   if (schema.$ref) {
     const name = defName(schema.$ref);
@@ -139,20 +144,18 @@ function check(schema, value, path, ctx) {
     if (schema.items) value.forEach((item, i) => check(schema.items, item, `${path}/${i}`, ctx));
   }
 
+  if (schema.if !== undefined) {
+    // Evaluate "if" silently; only the chosen branch reports issues.
+    const probe = { issues: [], truncated: false, visits: [] };
+    check(schema.if, value, path, probe);
+    const branch = probe.issues.length === 0 && !probe.truncated ? schema.then : schema.else;
+    if (branch !== undefined) check(branch, value, path, ctx);
+  }
+
   if (jsonType(value) === 'object') {
     const props = schema.properties ?? {};
     for (const req of schema.required ?? []) {
       if (!Object.hasOwn(value, req)) report(ctx, path, 'required', `missing required property "${req}"`);
-    }
-    if (schema.dependentRequired) {
-      for (const [trigger, needs] of Object.entries(schema.dependentRequired)) {
-        if (!Object.hasOwn(value, trigger)) continue;
-        const missing = needs.filter((n) => !Object.hasOwn(value, n));
-        if (missing.length) {
-          report(ctx, path, 'dependentRequired', `"${trigger}" requires ${missing.map((n) => `"${n}"`).join(', ')}`);
-          break; // one issue per object: the reverify fields come as a set
-        }
-      }
     }
     const keys = Object.keys(value);
     if (schema.minProperties !== undefined && keys.length < schema.minProperties) {

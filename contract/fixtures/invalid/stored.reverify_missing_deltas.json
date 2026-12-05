@@ -3,7 +3,7 @@
   "expect": [
     {
       "path": "",
-      "rule": "dependentRequired"
+      "rule": "required"
     }
   ],
   "value": {
@@ -124,6 +124,7 @@
         },
         "rationale": "Parallel audits remove the sequential worst case."
       }
-    ]
+    ],
+    "run_kind": "reverify"
   }
 }

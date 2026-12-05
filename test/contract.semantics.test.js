@@ -223,3 +223,37 @@ describe('validator robustness', () => {
     assert.equal(r.truncated, true);
   });
 });
+
+describe('StoredVerification: run_kind is the trusted discriminator', () => {
+  const REVERIFY_FIELDS = ['baseline_verification_id', 'p50_delta_days', 'p80_delta_days', 'p90_delta_days', 'mitigations_applied'];
+  const strip = (v) => {
+    const out = { ...v };
+    for (const f of REVERIFY_FIELDS) delete out[f];
+    return out;
+  };
+
+  test('a reverify run with all five reverify fields missing is rejected', () => {
+    const r = validate('StoredVerification', strip(fixture('get_verification.output.reverify_run')));
+    assert.equal(r.valid, false);
+    assert.deepEqual(r.issues.map((i) => i.rule), REVERIFY_FIELDS.map(() => 'required'));
+    for (const f of REVERIFY_FIELDS) assert.ok(r.issues.some((i) => i.message.includes(`"${f}"`)), `names ${f}`);
+  });
+
+  test('the same record labelled as a verify run is valid', () => {
+    const v = { ...strip(fixture('get_verification.output.reverify_run')), run_kind: 'verify' };
+    assert.deepEqual(validate('StoredVerification', v), { valid: true, issues: [] });
+  });
+
+  test('a verify run carrying a reverify field is rejected without echoing its value', () => {
+    const v = { ...fixture('get_verification.output.verify_run'), mitigations_applied: [{ secret: 'Project Nightingale' }] };
+    const r = validate('StoredVerification', v);
+    assert.equal(r.valid, false);
+    assert.ok(r.issues.some((i) => i.path === '/mitigations_applied' && i.rule === 'not_allowed'));
+    assert.ok(!JSON.stringify(r).includes('Nightingale'));
+  });
+
+  test('run_kind does not leak into verify_project or reverify outputs', () => {
+    assert.equal(validate('VerificationResult', fixture('verification_result')).valid, true);
+    assert.equal(validate('ReverifyResult', fixture('reverify_result')).valid, true);
+  });
+});

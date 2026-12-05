@@ -77,10 +77,10 @@ describe('schema document', () => {
       '$schema', '$id', '$defs', '$ref', '$comment', 'title', 'description', 'examples', 'default',
       'x-contract-version', 'x-semantics', 'type', 'enum', 'const', 'properties', 'required',
       'additionalProperties', 'minProperties', 'items', 'minItems', 'maxItems', 'uniqueItems',
-      'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format', 'propertyNames', 'dependentRequired',
+      'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', 'format', 'propertyNames', 'if', 'then', 'else',
     ]);
     walk(SCHEMA, (node, at) => {
-      if (at.endsWith('/properties') || at.endsWith('/$defs') || at.endsWith('/dependentRequired')) return;
+      if (at.endsWith('/properties') || at.endsWith('/$defs')) return;
       for (const k of Object.keys(node)) assert.ok(SUPPORTED.has(k), `${at}: unsupported keyword ${k}`);
     });
   });
@@ -117,15 +117,19 @@ describe('schema document', () => {
     });
   });
 
-  test('StoredVerification = VerificationResult + optional ReverifyResult fields, all-or-none', () => {
+  test('StoredVerification = VerificationResult + run_kind; run_kind decides the ReverifyResult fields', () => {
     const v = SCHEMA.$defs.VerificationResult;
     const r = SCHEMA.$defs.ReverifyResult;
     const st = SCHEMA.$defs.StoredVerification;
-    assert.deepEqual(st.properties, r.properties);
-    assert.deepEqual([...st.required].sort(), [...v.required].sort());
+    assert.deepEqual(st.properties.run_kind, { type: 'string', enum: ['verify', 'reverify'], description: st.properties.run_kind.description });
+    assert.deepEqual({ ...st.properties, run_kind: undefined }, { ...r.properties, run_kind: undefined });
+    assert.deepEqual([...st.required].sort(), [...v.required, 'run_kind'].sort());
     const extra = Object.keys(r.properties).filter((k) => !(k in v.properties)).sort();
-    assert.deepEqual(Object.keys(st.dependentRequired).sort(), extra);
-    for (const [k, needs] of Object.entries(st.dependentRequired)) assert.deepEqual([...needs, k].sort(), extra);
+    // The discriminator is required inside "if" so a missing run_kind fails once, not six times.
+    assert.deepEqual(st.if, { properties: { run_kind: { const: 'reverify' } }, required: ['run_kind'] });
+    assert.deepEqual([...st.then.required].sort(), extra);
+    assert.deepEqual(Object.keys(st.else.properties).sort(), extra);
+    for (const k of extra) assert.equal(st.else.properties[k], false, `else must forbid ${k}`);
   });
 
   test('TYPE_NAMES lists every def', () => {

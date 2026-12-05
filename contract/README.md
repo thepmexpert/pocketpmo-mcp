@@ -42,11 +42,11 @@ Routing: `verify_project` carries `organization_id`, `project_id`,
 `context` (`RequestContext`); `get_capabilities` takes only `organization_id`.
 
 `get_verification` returns the full stored record as a `StoredVerification`:
-a `VerificationResult` plus the five `ReverifyResult` fields
-(`baseline_verification_id`, the three deltas, `mitigations_applied`), which
-are all present for a reverify run and all absent for a verify run
-(`dependentRequired`). A reverify record with a missing or invalid field
-fails validation.
+a `VerificationResult` plus a required, server-set `run_kind` (`"verify"` or
+`"reverify"`). When `run_kind` is `"reverify"`, all five `ReverifyResult`
+fields (`baseline_verification_id`, the three deltas, `mitigations_applied`)
+are required; when it is `"verify"`, they must be absent (`if`/`then`/`else`).
+Clients branch on `run_kind`, never on which fields happen to be present.
 
 ## Errors
 

@@ -1042,7 +1042,7 @@
     },
     "StoredVerification": {
       "type": "object",
-      "description": "get_verification output: the full stored run. A run created by reverify_with_mitigations carries all ReverifyResult fields; a verify_project run carries none of them.",
+      "description": "get_verification output: the full stored run. run_kind \"reverify\" (created by reverify_with_mitigations) requires every ReverifyResult field; run_kind \"verify\" (created by verify_project) forbids them.",
       "properties": {
         "contract_version": {
           "$ref": "#/$defs/ContractVersion"
@@ -1150,6 +1150,14 @@
           "$ref": "#/$defs/HttpsUrl",
           "description": "Deep link to this run in the PocketPMO web app."
         },
+        "run_kind": {
+          "type": "string",
+          "enum": [
+            "verify",
+            "reverify"
+          ],
+          "description": "Server-set: which tool created this run. Decides whether the ReverifyResult fields are present."
+        },
         "baseline_verification_id": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
@@ -1202,40 +1210,37 @@
         "verified_at",
         "resolved_calendar",
         "estimate_elicitation",
-        "web_app_url"
+        "web_app_url",
+        "run_kind"
       ],
       "additionalProperties": true,
-      "dependentRequired": {
-        "baseline_verification_id": [
-          "p50_delta_days",
-          "p80_delta_days",
-          "p90_delta_days",
-          "mitigations_applied"
-        ],
-        "p50_delta_days": [
-          "baseline_verification_id",
-          "p80_delta_days",
-          "p90_delta_days",
-          "mitigations_applied"
-        ],
-        "p80_delta_days": [
-          "baseline_verification_id",
-          "p50_delta_days",
-          "p90_delta_days",
-          "mitigations_applied"
-        ],
-        "p90_delta_days": [
-          "baseline_verification_id",
-          "p50_delta_days",
-          "p80_delta_days",
-          "mitigations_applied"
-        ],
-        "mitigations_applied": [
-          "baseline_verification_id",
-          "p50_delta_days",
-          "p80_delta_days",
-          "p90_delta_days"
+      "if": {
+        "properties": {
+          "run_kind": {
+            "const": "reverify"
+          }
+        },
+        "required": [
+          "run_kind"
         ]
+      },
+      "then": {
+        "required": [
+          "baseline_verification_id",
+          "p50_delta_days",
+          "p80_delta_days",
+          "p90_delta_days",
+          "mitigations_applied"
+        ]
+      },
+      "else": {
+        "properties": {
+          "baseline_verification_id": false,
+          "p50_delta_days": false,
+          "p80_delta_days": false,
+          "p90_delta_days": false,
+          "mitigations_applied": false
+        }
       }
     },
     "Capabilities": {
@@ -1415,7 +1420,7 @@
             "requires_upgrade_url",
             "reason_mismatch",
             "cycle_closed",
-            "dependentRequired"
+            "not_allowed"
           ]
         },
         "message": {

@@ -209,7 +209,14 @@ export interface ReverifyResult extends VerificationResult {
  * get_verification output: the full stored run. A reverify_with_mitigations
  * run carries every ReverifyResult field; a verify_project run carries none.
  */
+export type StoredRunKind = "verify" | "reverify";
+
+/**
+ * get_verification output. run_kind "reverify" carries every ReverifyResult
+ * field; run_kind "verify" carries none of them (enforced by the schema).
+ */
 export interface StoredVerification extends VerificationResult {
+  run_kind: StoredRunKind;
   baseline_verification_id?: string;
   p50_delta_days?: number;
   p80_delta_days?: number;
@@ -252,7 +259,7 @@ export interface GetCapabilitiesInput {
 // ---------------------------------------------------------------------------
 
 export type ErrorName = "ENTITLEMENT_EXCEEDED" | "CALENDAR_NOT_FOUND" | "INVALID_NETWORK_DAG" | "ENGINE_TIMEOUT" | "NOT_ENTITLED" | "UNAUTHORIZED" | "VERIFICATION_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "INVALID_PARAMS";
-export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "dependentRequired";
+export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "not_allowed";
 export type UserAction = "upgrade" | "fix_calendar" | "fix_dependencies" | "fix_input" | "reconnect" | "verify_once_connected" | "none";
 
 /** Never echoes submitted values. */

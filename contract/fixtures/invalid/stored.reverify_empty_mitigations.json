@@ -107,6 +107,7 @@
     "p50_delta_days": -7,
     "p80_delta_days": -17,
     "p90_delta_days": -19,
-    "mitigations_applied": []
+    "mitigations_applied": [],
+    "run_kind": "reverify"
   }
 }

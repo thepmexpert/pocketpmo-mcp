@@ -96,6 +96,7 @@
         "wp-1": "Delegate mode: inferred from the uploaded regulatory plan."
       }
     },
-    "web_app_url": "https://app.pocketpmo.com/verifications/3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90"
+    "web_app_url": "https://app.pocketpmo.com/verifications/3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "run_kind": "verify"
   }
 }
