@@ -3,7 +3,7 @@
   "expect": [
     {
       "path": "/created_at",
-      "rule": "format"
+      "rule": "pattern"
     }
   ],
   "value": {

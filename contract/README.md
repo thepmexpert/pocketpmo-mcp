@@ -1,0 +1,129 @@
+# @pocketpmo/mcp-contract 1.1.0
+
+The shared MCP contract between **Agent Waffle** (`waffle-os`, MCP client) and
+**PocketPMO** (verification server). Both sides build against this folder;
+neither side defines its own copy of these shapes.
+
+Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
+
+## What's here
+
+| File | Purpose |
+|---|---|
+| `schemas/mcp-contract.schema.json` | **Source of truth.** JSON Schema 2020-12, one `$def` per type. Readable by Python `jsonschema` (Waffle) as-is. |
+| `index.d.ts` | TypeScript types. Hand-written; `test/contract.types.test.js` fails if a field or its optionality drifts from the schema. |
+| `index.js` | Re-exports everything below. |
+| `validate.js` | `validate(typeName, value)`: the schema plus the cross-field rules a schema can't express. Also `analyzeDependencies`, `applyEstimateShift`, `applyRiskMitigation`. |
+| `errors.js` + `error-codes.json` | Error catalog, `makeContractError(name, data)`, `errorInfo(code)`. |
+| `errors.js` + `retry-policy.json` | Retry policy and `retryDecision(failure, retriesSoFar)`. |
+| `tools.js` | MCP `tools/list` descriptors for the four tools, with self-contained `inputSchema` and `outputSchema`. |
+| `fixtures/valid`, `fixtures/invalid` | Golden payloads. Each invalid fixture lists the exact issues (`path` + `rule`) a validator must report. Phase 2 and Phase 3 run these too. |
+
+## Tools
+
+| Tool | Input | Output |
+|---|---|---|
+| `get_capabilities` | `GetCapabilitiesInput` | `Capabilities` |
+| `verify_project` | `VerifyProjectInput` (= `ProjectArtifactBundle`) | `VerificationResult` |
+| `reverify_with_mitigations` | `ReverifyWithMitigationsInput` | `ReverifyResult` |
+| `get_verification` | `GetVerificationInput` | `VerificationResult` |
+
+Inputs are closed (`additionalProperties: false`, so typos and stray fields
+are rejected). Results are open, so an older client keeps working when a newer
+server adds a field in a minor version.
+
+## Errors
+
+Contract tools return JSON-RPC error frames (not `isError` tool results) whose
+`data` always carries `error`, `retryable` and `contract_version`, plus the
+fields of that code's `*ErrorData` type.
+
+| Code | Name | Retry | Waffle user action | Data |
+|---|---|---|---|---|
+| -32001 | `ENTITLEMENT_EXCEEDED` | no | `upgrade` | `reason: "quota_exhausted"`, `upgrade_url?` |
+| -32002 | `CALENDAR_NOT_FOUND` | no | `fix_calendar` | `supported_country_codes` |
+| -32003 | `INVALID_NETWORK_DAG` | no | `fix_dependencies` | `cycle` (closed path) |
+| -32004 | `ENGINE_TIMEOUT` | yes | `verify_once_connected` | `timeout_ms` |
+| -32005 | `NOT_ENTITLED` *(1.1.0)* | no | `upgrade` | `reason: "not_entitled"`, `upgrade_url?` |
+| -32006 | `UNAUTHORIZED` *(1.1.0)* | no | `reconnect` | — |
+| -32007 | `VERIFICATION_NOT_FOUND` *(1.1.0)* | no | `none` | `verification_id` |
+| -32500 | `SERVICE_UNAVAILABLE` | yes | `verify_once_connected` | `retry_after_ms?` |
+| -32602 | `INVALID_PARAMS` | no | `fix_input` | `issues[]` (max 100) |
+
+`-32500` is kept as the spec wrote it, although it sits outside JSON-RPC's
+implementation-defined server-error band (-32000 to -32099).
+
+## Retry policy
+
+Retry only `-32004`, `-32500` and transport failures (`timeout`,
+`disconnected`). Wait 500, 1500 and 3500 ms between attempts, with a 15 s
+limit per attempt (65.5 s worst case). After the third retry, give up with
+`verify_once_connected`: queue the request, keep the Waffle baseline, and
+post the "Verify once connected" button. Every other code gives up at once
+with its catalog `user_action`.
+
+Retries are safe because `verify_project` and `reverify_with_mitigations`
+require an `idempotency_key`: a repeated key returns the stored run without
+a second charge.
+
+## Confidentiality
+
+Validation issues carry a JSON Pointer, a rule name and a fixed message. They
+never contain submitted values or unknown property names, so they can be
+returned and logged without leaking document contents or secrets. Error
+messages are fixed catalog strings. API keys travel in the connection
+config, never in payloads (an unknown `api_key` field is rejected).
+
+## Changes from the 1.0.0 spec
+
+Agreed with David in the Phase 1 plan review (2026-12-05):
+
+1. **Mode names** are `guided | assist | delegate` (`default` renamed to `assist`).
+2. **Licensing**: new `get_capabilities` tool and `-32005 NOT_ENTITLED`, so
+   Waffle can tell "never licensed" from "quota used up" and check before
+   calling. `Capabilities.upgrade_url` is required when not entitled or out of quota.
+3. **Auth**: credentials stay in transport config; new `-32006 UNAUTHORIZED`.
+4. **Routing context**: `reverify_with_mitigations` and `get_verification`
+   take a `context: RequestContext`. A verification from another
+   organization reads as `-32007 VERIFICATION_NOT_FOUND`.
+5. **Calendars**: optional `calendar_id` selects a PocketPMO project
+   calendar overlay (stored server-side, keyed by country and project);
+   `custom_non_working_days` stays as a client overlay. Results report
+   `resolved_calendar`. National holidays only; ISO weekdays for weekends.
+6. **`estimate_shift`** is a signed delta (`EstimateShift`), not a
+   `Partial<ThreePointEstimate>`; the result must keep 0 ≤ O ≤ ML ≤ P.
+   Risk deltas are clamped (probability to [0, 1], impact to ≥ 0).
+7. **Seed**: results carry `seed`; inputs take optional `simulation.seed`
+   and `simulation.iterations` (1,000–100,000, default 10,000).
+8. **Idempotency**: `idempotency_key` required on both billable calls.
+9. **Errors**: JSON-RPC error frames with a typed `data` per code (table above).
+10. **Timeouts**: 15 s per attempt, retry policy above.
+11. Results also echo `slack_channel_id`, `slack_thread_ts` and
+    `target_go_live_date`, and declare `contract_version`.
+
+## Rules the validator adds to the schema
+
+- `optimistic ≤ most_likely ≤ pessimistic`
+- unique ids for work packages, RAID items, assumptions and mitigations
+- dependencies, `related_wp_ids`, assumption `work_package_id` and
+  `team_rationale` keys must name work packages in the bundle
+- `target_go_live_date ≥ start_date`
+- a mitigation needs a target and an effect; `estimate_shift` needs
+  `work_package_id`; risk deltas need `raid_item_id`
+- `p10 ≤ p50 ≤ p80 ≤ p90`; `confidence_intervals` include 10/50/80/90 and
+  match the p-fields; risk driver percentages sum to ≤ 100;
+  `target_date_probability` needs `target_go_live_date`
+
+Dependency **cycles** are not a validation issue: servers detect them with
+`analyzeDependencies` and return `-32003 INVALID_NETWORK_DAG` with the cycle.
+
+## Using it from Python (Phase 3)
+
+```python
+schema = json.load(open("schemas/mcp-contract.schema.json"))
+validator = Draft202012Validator({**schema, "$ref": "#/$defs/VerificationResult"},
+                                 format_checker=FormatChecker())
+```
+
+The JS validator's cross-field rules (list above) are not in the schema;
+Waffle should check the ones it relies on, using the invalid fixtures as tests.

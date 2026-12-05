@@ -1,0 +1,23 @@
+// @pocketpmo/mcp-contract — shared MCP contract between Agent Waffle (client)
+// and PocketPMO (verification server). Zero dependencies.
+export { CONTRACT_VERSION } from './version.js';
+export {
+  SCHEMA,
+  TYPE_NAMES,
+  MAX_ISSUES,
+  validate,
+  isRealDate,
+  analyzeDependencies,
+  applyEstimateShift,
+  applyRiskMitigation,
+} from './validate.js';
+export {
+  ERROR_CATALOG,
+  ERROR_CODES,
+  ERROR_DATA_TYPES,
+  RETRY_POLICY,
+  errorInfo,
+  makeContractError,
+  retryDecision,
+} from './errors.js';
+export { TOOLS, TOOL_NAMES, schemaFor } from './tools.js';

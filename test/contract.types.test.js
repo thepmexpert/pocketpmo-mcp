@@ -28,9 +28,13 @@ for (const m of DTS.matchAll(/export type (\w+) =\s*([^;]+);/g)) {
 }
 
 describe('index.d.ts matches the JSON Schema', () => {
-  test('every object def has an interface (or alias) and vice versa', () => {
+  // Interfaces that type the JS helpers rather than wire payloads.
+  const HELPER_INTERFACES = ['ContractErrorDataBase', 'ContractRpcError', 'ErrorCatalogEntry', 'RetryPolicy', 'ToolDescriptor', 'ValidationResult'];
+
+  test('every object def has an interface, and every other interface is a known helper', () => {
     const objectDefs = Object.entries(SCHEMA.$defs).filter(([, d]) => d.type === 'object').map(([n]) => n).sort();
-    assert.deepEqual(Object.keys(interfaces).sort(), objectDefs);
+    assert.deepEqual(Object.keys(interfaces).filter((n) => !HELPER_INTERFACES.includes(n)).sort(), objectDefs);
+    for (const h of HELPER_INTERFACES) assert.ok(interfaces[h], `missing helper interface ${h}`);
   });
 
   for (const [name, def] of Object.entries(SCHEMA.$defs)) {
@@ -55,5 +59,13 @@ describe('index.d.ts matches the JSON Schema', () => {
   test('alias VerifyProjectInput = ProjectArtifactBundle', () => {
     assert.match(DTS, /export type VerifyProjectInput = ProjectArtifactBundle;/);
     assert.equal(SCHEMA.$defs.VerifyProjectInput.$ref, '#/$defs/ProjectArtifactBundle');
+  });
+});
+
+describe('index.d.ts error and action unions match the catalog', () => {
+  test('ErrorName and UserAction', async () => {
+    const { ERROR_CATALOG } = await import('../contract/index.js');
+    assert.deepEqual([...unions.ErrorName].sort(), ERROR_CATALOG.map((e) => e.name).sort());
+    assert.deepEqual([...unions.UserAction].sort(), [...new Set([...ERROR_CATALOG.map((e) => e.user_action), 'verify_once_connected'])].sort());
   });
 });
