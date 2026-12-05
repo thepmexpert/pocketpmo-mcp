@@ -183,6 +183,12 @@ describe('validator robustness', () => {
       ['https://#run', false],
       ['https:///path', false],
       ['https://', false],
+      ['https://a..b', false],
+      ['https://-bad.example', false],
+      ['https://app.example:65535/x', true],
+      ['https://app.example:65536', false],
+      ['https://app.example:0', false],
+      ['https://10.0.0.1/run', true],
     ]) {
       r.web_app_url = url;
       assert.equal(validate('VerificationResult', r).valid, ok, url);

@@ -13,8 +13,8 @@
     "HttpsUrl": {
       "type": "string",
       "maxLength": 2048,
-      "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?(?:[/?#][^\\s]*)?$(?!\\n)",
-      "description": "https URL with a host."
+      "pattern": "^https://[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::(?:6553[0-5]|655[0-2][0-9]|65[0-4][0-9]{2}|6[0-4][0-9]{3}|[1-5][0-9]{4}|[1-9][0-9]{0,3}))?(?:[/?#][^\\s]*)?$(?!\\n)",
+      "description": "https URL with a DNS hostname or IPv4 host (dot-separated labels, no empty labels) and an optional port 1-65535. IPv6 literals are not accepted."
     },
     "IsoDate": {
       "type": "string",

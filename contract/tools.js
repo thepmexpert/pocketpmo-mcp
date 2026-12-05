@@ -57,6 +57,6 @@ export const TOOLS = deepFreeze([
     'Re-run a stored verification with mitigations applied (signed estimate shifts, risk probability and impact deltas) using the baseline seed, and return the new run with P50/P80/P90 deltas in working days. Idempotent per idempotency_key.',
     'ReverifyWithMitigationsInput', 'ReverifyResult'),
   tool('get_verification',
-    'Fetch a stored verification run by id for Slack rendering or audit. Returns the full stored record: for a run created by reverify_with_mitigations that includes the ReverifyResult fields (baseline_verification_id, deltas, mitigations_applied). Only runs that belong to the calling organization are visible.',
+    'Fetch a stored verification run by id for Slack rendering or audit. Returns the full stored record: for a run created by reverify_with_mitigations that includes all five ReverifyResult fields (baseline_verification_id, p50_delta_days, p80_delta_days, p90_delta_days, mitigations_applied). Only runs that belong to the calling organization are visible.',
     'GetVerificationInput', 'StoredVerification'),
 ]);

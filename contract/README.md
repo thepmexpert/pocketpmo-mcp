@@ -89,6 +89,11 @@ require an `idempotency_key`, scoped to the organization:
   the first run and returns its result, or answers `-32500
   SERVICE_UNAVAILABLE` with `retry_after_ms`, so the client retries the same
   key later. A timed-out client therefore never causes a double charge.
+- **Retention:** servers keep each key and its result for at least 30 days.
+  Clients must not replay a key older than 30 days: Waffle drops such a
+  queued "Verify once connected" request and asks the user to verify again,
+  which creates a new key. After the window a server may forget the key and
+  treat a reused one as a new request.
 
 ## Confidentiality
 
