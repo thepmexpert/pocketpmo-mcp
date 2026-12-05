@@ -133,6 +133,11 @@ describe('makeContractError', () => {
     assert.throws(() => makeContractError('INVALID_PARAMS', { issues: [{ path: '', rule: 'value was sk_live_x', message: 'm' }] }), /invalid error data/);
   });
 
+  test('invalidParamsError refuses a passing result', () => {
+    assert.throws(() => invalidParamsError({ valid: true, issues: [] }), TypeError);
+    assert.throws(() => invalidParamsError(undefined), TypeError);
+  });
+
   test('invalidParamsError wraps a validate() result, truncation included', () => {
     const bundle = JSON.parse(fs.readFileSync(path.join(CONTRACT_DIR, 'fixtures/valid/verify_project.input.json'), 'utf8')).value;
     bundle.work_packages = Array.from({ length: 300 }, (_, i) => ({ id: `w${i}` }));

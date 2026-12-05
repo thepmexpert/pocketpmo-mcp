@@ -68,6 +68,7 @@ export function makeContractError(name, data = {}) {
  * and validator messages are fixed text that never echoes submitted values.
  */
 export function invalidParamsError(result) {
+  if (!result || result.valid !== false) throw new TypeError('invalidParamsError requires a failed validate() result');
   const data = { issues: result.issues };
   if (result.truncated) data.truncated = true;
   return makeContractError('INVALID_PARAMS', data);

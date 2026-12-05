@@ -29,8 +29,21 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `get_verification` | `GetVerificationInput` | `VerificationResult` |
 
 Inputs are closed (`additionalProperties: false`, so typos and stray fields
-are rejected). Results are open, so an older client keeps working when a newer
-server adds a field in a minor version.
+are rejected). Results and their result-only objects (`VerificationResult`,
+`ReverifyResult`, `Capabilities`, `ResolvedCalendar`, `RiskDriver`,
+`ConfidenceInterval`, error data) are open, so an older client keeps working
+when a newer server adds a field to one of them in a minor version. Objects
+shared with inputs (for example the echoed `estimate_elicitation`) stay
+closed, so adding a field to those is a breaking change.
+
+Routing: `verify_project` carries `organization_id`, `project_id`,
+`slack_channel_id` and `slack_thread_ts` at the top level of the bundle;
+`reverify_with_mitigations` and `get_verification` take them as a nested
+`context` (`RequestContext`); `get_capabilities` takes only `organization_id`.
+
+`get_verification` returns the full stored record. For a run created by
+`reverify_with_mitigations` that record also carries the `ReverifyResult`
+fields, so it validates as `ReverifyResult`.
 
 ## Errors
 
@@ -63,8 +76,16 @@ post the "Verify once connected" button. Every other code gives up at once
 with its catalog `user_action`.
 
 Retries are safe because `verify_project` and `reverify_with_mitigations`
-require an `idempotency_key`: a repeated key returns the stored run without
-a second charge.
+require an `idempotency_key`, scoped to the organization:
+
+- **Clients** generate the key once per logical request and reuse it,
+  unchanged, for every automatic retry and for "Verify once connected".
+- **Servers** charge at most once per key. A repeated key for a completed
+  run returns the stored result. A repeated key while the first call is
+  still running must not start a second run: the server either waits for
+  the first run and returns its result, or answers `-32500
+  SERVICE_UNAVAILABLE` with `retry_after_ms`, so the client retries the same
+  key later. A timed-out client therefore never causes a double charge.
 
 ## Confidentiality
 
@@ -118,6 +139,10 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
 - `target_go_live_date ≥ start_date`
 - a mitigation needs a target and an effect; `estimate_shift` needs
   `work_package_id`; risk deltas need `raid_item_id`
+- `Capabilities.upgrade_url` is required when `verification_entitled` is
+  false or `verifications_remaining` is 0 (not when it is `null`, unlimited)
+- entitlement error `reason` matches the code (`quota_exhausted` for
+  -32001, `not_entitled` for -32005); DAG error `cycle` is closed
 - `p10 ≤ p50 ≤ p80 ≤ p90`; `confidence_intervals` include 10/50/80/90 and
   match the p-fields; risk driver percentages sum to ≤ 100;
   `target_date_probability` needs `target_go_live_date`
@@ -137,5 +162,6 @@ validator = Draft202012Validator({**schema, "$ref": "#/$defs/VerificationResult"
 ```
 
 Every end-anchored pattern ends in `$(?!\n)`, because Python's `re.search`
-lets a bare `$` match before a trailing newline. The JS validator's cross-field rules (list above) are not in the schema;
+lets a bare `$` match before a trailing newline. Dates use years 0001-9999 in both validators (Python's `date.fromisoformat`
+has no year 0000). The JS validator's cross-field rules (list above) are not in the schema;
 Waffle should check the ones it relies on, using the invalid fixtures as tests.

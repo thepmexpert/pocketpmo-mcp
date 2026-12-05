@@ -50,7 +50,7 @@ export interface ThreePointEstimate {
   distribution?: DistributionType;
 }
 
-/** Signed deltas in working days (not absolute values). At least one field. */
+/** Signed deltas in working days (not absolute values). At least one field. The result must stay within 0..100000 and keep O <= ML <= P. */
 export interface EstimateShift {
   optimistic?: number;
   most_likely?: number;
@@ -333,17 +333,17 @@ export declare function invalidParamsError(result: ValidationResult): ContractRp
 
 export interface RetryPolicy {
   max_retries: number;
-  backoff_ms: number[];
+  backoff_ms: readonly number[];
   attempt_timeout_ms: number;
-  retryable_codes: number[];
-  retryable_transport_failures: ("timeout" | "disconnected")[];
+  retryable_codes: readonly number[];
+  retryable_transport_failures: readonly ("timeout" | "disconnected")[];
   on_exhausted: "verify_once_connected";
 }
 
 export type CallFailure = { kind: "rpc_error"; code: number } | { kind: "transport"; reason: "timeout" | "disconnected" };
 export type RetryDecision = { action: "retry"; delay_ms: number } | { action: "give_up"; user_action: UserAction };
 
-export declare const RETRY_POLICY: Readonly<RetryPolicy>;
+export declare const RETRY_POLICY: DeepReadonly<RetryPolicy>;
 export declare function retryDecision(failure: CallFailure, retriesSoFar: number): RetryDecision;
 
 // ---------------------------------------------------------------------------
@@ -371,7 +371,10 @@ export declare const SCHEMA: Readonly<Record<string, unknown>>;
 export declare const TYPE_NAMES: readonly ContractTypeName[];
 export declare const MAX_ISSUES: number;
 export declare const VALIDATION_RULES: readonly ValidationRule[];
-export declare const TOOLS: readonly ToolDescriptor[];
+/** Runtime values are deep-frozen; this type says so. */
+export type DeepReadonly<T> = T extends (infer U)[] ? readonly DeepReadonly<U>[] : T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } : T;
+
+export declare const TOOLS: readonly DeepReadonly<ToolDescriptor>[];
 export declare const TOOL_NAMES: readonly ToolName[];
 
 export declare function validate(typeName: ContractTypeName, value: unknown): ValidationResult;
@@ -381,5 +384,5 @@ export declare function analyzeDependencies(workPackages: readonly Pick<WorkPack
   cycle: string[] | null;
   unknown: { work_package_id: string; dependency: string }[];
 };
-export declare function applyEstimateShift(estimate: ThreePointEstimate, shift: EstimateShift): { ok: true; estimate: ThreePointEstimate } | { ok: false; rule: "minimum" | "estimate_order" };
+export declare function applyEstimateShift(estimate: ThreePointEstimate, shift: EstimateShift): { ok: true; estimate: ThreePointEstimate } | { ok: false; rule: "minimum" | "maximum" | "estimate_order" };
 export declare function applyRiskMitigation(item: Pick<RAIDItem, "probability" | "impact_days">, mitigation: Pick<Mitigation, "risk_probability_delta" | "impact_days_delta">): { probability: number; impact_days: number };

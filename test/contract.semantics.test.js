@@ -74,6 +74,12 @@ describe('applyEstimateShift (estimate_shift is a signed delta in working days)'
     assert.deepEqual(applyEstimateShift(base, { pessimistic: -25 }), { ok: false, rule: 'estimate_order' });
   });
 
+  test('rejects a shift past the ThreePointEstimate maximum, allows reaching it', () => {
+    const big = { optimistic: 99000, most_likely: 99500, pessimistic: 99999 };
+    assert.deepEqual(applyEstimateShift(big, { pessimistic: 1 }), { ok: true, estimate: { ...big, pessimistic: 100000 } });
+    assert.deepEqual(applyEstimateShift(big, { pessimistic: 2 }), { ok: false, rule: 'maximum' });
+  });
+
   test('rejects a shift that makes a bound negative', () => {
     assert.deepEqual(applyEstimateShift(base, { optimistic: -16 }), { ok: false, rule: 'minimum' });
   });
@@ -156,6 +162,8 @@ describe('validator robustness', () => {
     assert.equal(isRealDate('0099-12-31'), true);
     assert.equal(isRealDate('0004-02-29'), true);
     assert.equal(isRealDate('0001-02-29'), false);
+    assert.equal(isRealDate('0001-01-01'), true);
+    assert.equal(isRealDate('0000-01-01'), false, 'Python has no year 0000');
     assert.equal(isRealDate('2028-02-29'), true);
     assert.equal(isRealDate('2027-02-29'), false);
   });
@@ -164,6 +172,21 @@ describe('validator robustness', () => {
     const r = validate('GetCapabilitiesInput', { organization_id: 'org_acme\n' });
     assert.equal(r.valid, false);
     assert.equal(r.issues[0].rule, 'pattern');
+  });
+
+  test('https URLs need a host', () => {
+    const r = fixture('verification_result');
+    for (const [url, ok] of [
+      ['https://app.pocketpmo.com/verifications/1', true],
+      ['https://localhost:8443', true],
+      ['https://app.pocketpmo.com?run=1#top', true],
+      ['https://#run', false],
+      ['https:///path', false],
+      ['https://', false],
+    ]) {
+      r.web_app_url = url;
+      assert.equal(validate('VerificationResult', r).valid, ok, url);
+    }
   });
 
   test('non-finite numbers are rejected', () => {

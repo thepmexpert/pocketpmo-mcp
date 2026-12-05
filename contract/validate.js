@@ -38,6 +38,7 @@ export function isRealDate(value) {
   const m = typeof value === 'string' ? DATE_RE.exec(value) : null;
   if (!m) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1) return false; // Python's date.fromisoformat has no year 0000
   // setUTCFullYear, not Date.UTC: Date.UTC maps years 0-99 to 1900-1999.
   const t = new Date(0);
   t.setUTCFullYear(y, mo - 1, d);
@@ -375,16 +376,18 @@ export function analyzeDependencies(workPackages) {
 }
 
 const BOUNDS = ['optimistic', 'most_likely', 'pessimistic'];
+const ESTIMATE_MAX = SCHEMA.$defs.ThreePointEstimate.properties.pessimistic.maximum;
 
 /**
  * Apply a Mitigation.estimate_shift. Shifts are signed deltas in working
- * days, not absolute values. Rejects results that go negative or break
- * O <= ML <= P. Never mutates its inputs.
+ * days, not absolute values. Rejects results that go negative, exceed the
+ * ThreePointEstimate maximum, or break O <= ML <= P. Never mutates its inputs.
  */
 export function applyEstimateShift(estimate, shift) {
   const next = { ...estimate };
   for (const k of BOUNDS) if (shift[k] !== undefined) next[k] = estimate[k] + shift[k];
   if (BOUNDS.some((k) => next[k] < 0)) return { ok: false, rule: 'minimum' };
+  if (BOUNDS.some((k) => next[k] > ESTIMATE_MAX)) return { ok: false, rule: 'maximum' };
   if (!(next.optimistic <= next.most_likely && next.most_likely <= next.pessimistic)) return { ok: false, rule: 'estimate_order' };
   return { ok: true, estimate: next };
 }
