@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  SCHEMA,
   validate,
   analyzeDependencies,
   applyEstimateShift,
@@ -252,7 +253,12 @@ describe('StoredVerification: run_kind is the trusted discriminator', () => {
     assert.ok(!JSON.stringify(r).includes('Nightingale'));
   });
 
-  test('run_kind does not leak into verify_project or reverify outputs', () => {
+  test('run_kind is declared only on StoredVerification, and the tool outputs stay valid without it', () => {
+    assert.ok(!('run_kind' in SCHEMA.$defs.VerificationResult.properties));
+    assert.ok(!('run_kind' in SCHEMA.$defs.ReverifyResult.properties));
+    assert.ok(SCHEMA.$defs.StoredVerification.required.includes('run_kind'));
+    assert.ok(!('run_kind' in fixture('verification_result')));
+    assert.ok(!('run_kind' in fixture('reverify_result')));
     assert.equal(validate('VerificationResult', fixture('verification_result')).valid, true);
     assert.equal(validate('ReverifyResult', fixture('reverify_result')).valid, true);
   });
