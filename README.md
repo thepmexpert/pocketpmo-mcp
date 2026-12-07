@@ -16,7 +16,7 @@ Waffle is the staff.
 
 ```bash
 git clone https://github.com/thepmexpert/pocketpmo-mcp && cd pocketpmo-mcp   # no dependencies
-npm test                                     # 500 tests (needs Node ≥ 20.11 — see below)
+npm test                                     # 501 tests (needs Node ≥ 20.11 — see below)
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
 
@@ -96,7 +96,8 @@ Schema, error codes, retry policy and golden fixtures for the Waffle ×
 PocketPMO verification tools (`get_capabilities`, `verify_project`,
 `reverify_with_mitigations`, `get_verification`). It defines the contract
 only; the verification engine is implemented separately against it. See
-[`contract/README.md`](contract/README.md).
+[`contract/README.md`](https://github.com/thepmexpert/pocketpmo-mcp/blob/main/contract/README.md)
+(absolute link — `contract/` is not part of the npm tarball).
 
 ## Register with Hermes
 
@@ -217,7 +218,7 @@ data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
 server.json         official MCP Registry metadata (published with mcp-publisher)
-test/               500 tests (node:test, zero deps; run on Node ≥ 20.11)
+test/               501 tests (node:test, zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap
