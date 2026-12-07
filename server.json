@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.pocketpmo/pocketpmo-mcp",
+  "title": "PocketPMO Forecast Tools",
+  "description": "PERT, CPM, Monte Carlo, EVM and risk scoring for AI agents over local project JSON exports",
+  "repository": {
+    "url": "https://github.com/thepmexpert/pocketpmo-mcp",
+    "source": "github"
+  },
+  "version": "0.3.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "pocketpmo-mcp",
+      "version": "0.3.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PMO_PROJECTS_DIR",
+          "description": "Directory containing PocketPMO project JSON export files",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

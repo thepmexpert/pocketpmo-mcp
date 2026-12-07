@@ -9,6 +9,7 @@
  */
 
 import { createInterface } from 'node:readline';
+import fs from 'node:fs';
 import {
   pertStats,
   pertRollup,
@@ -33,7 +34,20 @@ import {
 } from './lib/calibration.js';
 import { loadAllProjects, listProjects, getProject, projectsDir, displayString } from './lib/projects.js';
 
-const SERVER_INFO = { name: 'pocketpmo-mcp', version: '0.1.0' };
+// Derived from package.json at startup (cubic PR #24: the initialize
+// response advertised 0.1.0 while the release metadata said 0.3.0 — the
+// hardcode drifted from every release). package.json always ships beside
+// server.js (git checkout and npm package both); the fallback only covers
+// a hypothetically unreadable manifest.
+function readServerInfo() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+    return { name: String(pkg.name), version: String(pkg.version) };
+  } catch {
+    return { name: 'pocketpmo-mcp', version: '0.0.0' };
+  }
+}
+const SERVER_INFO = readServerInfo();
 const PROTOCOL_VERSION = '2025-06-18';
 // Tighter than the lib-level hard ceiling in lib/calculators.js (1,000,000):
 // the server clamps agent-supplied iteration counts here BEFORE the lib sees
