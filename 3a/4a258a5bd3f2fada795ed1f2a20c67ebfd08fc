@@ -1,0 +1,20 @@
+LICENSE
+  h_bb77324e13b22c 1-21
+README.md
+  h_bb77324e13b22c 18,32-34,40-44,121-143,150-155,219,225-228,230-233,237
+package.json
+  h_bb77324e13b22c 3,8,14-34
+server.json
+  h_bb77324e13b22c 1-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3a4a258a5bd3f2fada795ed1f2a20c67ebfd08fc",
+  "prompts": {},
+  "humans": {
+    "h_bb77324e13b22c": {
+      "author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}
