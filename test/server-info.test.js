@@ -20,7 +20,12 @@ test('initialize reports the package version', async () => {
   });
 
   const reply = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('initialize timed out')), 15000);
+    const timer = setTimeout(() => {
+      // cubic round 2: never leave the child alive on a timeout — a hung
+      // server would outlive the failing test and stall the test runner.
+      proc.kill('SIGKILL');
+      reject(new Error('initialize timed out'));
+    }, 15000);
     let buf = '';
     proc.stdout.on('data', (chunk) => {
       buf += chunk;
@@ -39,7 +44,17 @@ test('initialize reports the package version', async () => {
         }
       }
     });
-    proc.on('error', reject);
+    proc.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    // Crash before answering: fail fast instead of waiting out the timer.
+    // (After a successful resolve this fires post-kill and is a no-op —
+    // promises ignore late settlement.)
+    proc.on('exit', (code, signal) => {
+      clearTimeout(timer);
+      reject(new Error('server exited before initialize: code=' + code + ' signal=' + signal));
+    });
     proc.stdin.write(
       JSON.stringify({
         jsonrpc: '2.0',
