@@ -1,14 +1,35 @@
 {
   "name": "pocketpmo-mcp",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "Read-only MCP server exposing PocketPMO forecast tools (PERT, CPM, Monte Carlo, EVM)",
   "type": "module",
   "main": "server.js",
   "bin": { "pocketpmo-mcp": "./server.js" },
+  "files": ["server.js", "lib/", "data/", "docs/"],
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js"
   },
   "engines": { "node": ">=18" },
-  "license": "MIT"
+  "license": "MIT",
+  "mcpName": "com.pocketpmo/pocketpmo-mcp",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "project-management",
+    "pert",
+    "monte-carlo",
+    "critical-path",
+    "earned-value",
+    "risk-analysis",
+    "forecasting"
+  ],
+  "homepage": "https://pocketpmo.com/guides/mcp-server/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thepmexpert/pocketpmo-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thepmexpert/pocketpmo-mcp/issues"
+  }
 }

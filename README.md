@@ -15,7 +15,7 @@ Waffle is the staff.
 ## Quickstart
 
 ```bash
-git clone <this repo> && cd pocketpmo-mcp   # no dependencies to install
+git clone https://github.com/thepmexpert/pocketpmo-mcp && cd pocketpmo-mcp   # no dependencies
 npm test                                     # 500 tests (needs Node ≥ 20.11 — see below)
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
@@ -29,15 +29,19 @@ Serve over stdio (what MCP hosts launch):
 
 ```bash
 echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | PMO_PROJECTS_DIR=./data node server.js
+
+# installed from npm instead of a checkout:
+echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' | PMO_PROJECTS_DIR=./data npx -y pocketpmo-mcp
 ```
 
 ## Project data
 
 Projects are read from JSON export files in `PMO_PROJECTS_DIR`
-(default `./data`). The schema is the PocketPMO project object — see
-`data/sample-project.json` for a complete example (activities with
-distributions, EVM milestones, risks, cost ledger). Malformed files are
-skipped with a warning; the server never crashes on bad input.
+(default `./data`). Export them from the PocketPMO app (pocketpmo.com); the
+schema is the PocketPMO project object — see `data/sample-project.json` for
+a complete example (activities with distributions, EVM milestones, risks,
+cost ledger). Malformed files are skipped with a warning; the server never
+crashes on bad input.
 
 ## Tools (all read-only)
 
@@ -114,13 +118,40 @@ Restart Hermes; tools appear as `mcp_pocketpmo_list_projects`, etc.
 {
   "mcpServers": {
     "pocketpmo": {
-      "command": "node",
-      "args": ["/absolute/path/to/pocketpmo-mcp/server.js"],
+      "command": "npx",
+      "args": ["-y", "pocketpmo-mcp"],
       "env": { "PMO_PROJECTS_DIR": "/absolute/path/to/project-exports" }
     }
   }
 }
 ```
+
+`npx -y` fetches the package from npm on first launch (Node ≥ 18). To run a
+checkout instead, set `"command": "node"` and point `args` at the absolute
+path of `server.js`.
+
+## Register with Claude Code
+
+Project scope (`.mcp.json` in the repo root) or user scope (`~/.claude.json`):
+
+```json
+{
+  "mcpServers": {
+    "pocketpmo": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "pocketpmo-mcp"],
+      "env": { "PMO_PROJECTS_DIR": "/absolute/path/to/project-exports" }
+    }
+  }
+}
+```
+
+## Register with Cursor
+
+`~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per project) takes the
+same `mcpServers` block. In VS Code, add the server through the MCP pane in
+Settings.
 
 ## Waffle OS agent packs
 
@@ -185,18 +216,22 @@ lib/projects.js     JSON export-file store (tolerant loader)
 data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
+server.json         official MCP Registry metadata (published with mcp-publisher)
 test/               500 tests (node:test, zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap
 
-1. **v0.1 (this release)** — read-only over export files. ✅
-2. **v0.2** — write tools (actuals capture, status returns) after PocketPMO's
+1. **v0.3 (this release)** — read-only over export files: nine forecast
+   tools, portfolio roll-up, calibration history, the shared Waffle ×
+   PocketPMO contract, npm distribution. ✅
+2. **Next** — write tools (actuals capture, status returns) after PocketPMO's
    projectRepository → Supabase persistence ships; approval-gated in waffle.
-3. **v0.3** — `pocketpmo-connector` pack as a first-class distributable;
-   watcher integration (project change → waffle health review); scheduler
-   jobs (Monday portfolio briefing with live CPI/SPI).
+3. **Later** — hosted endpoint and the `pocketpmo-connector` pack as a
+   first-class distributable; watcher integration (project change → waffle
+   health review); scheduler jobs (Monday portfolio briefing with live
+   CPI/SPI).
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).
