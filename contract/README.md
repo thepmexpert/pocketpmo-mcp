@@ -1,4 +1,4 @@
-# @pocketpmo/mcp-contract 1.1.0
+# @pocketpmo/mcp-contract 1.2.0
 
 The shared MCP contract between **Agent Waffle** (`waffle-os`, MCP client) and
 **PocketPMO** (verification server). Both sides build against this folder;
@@ -107,6 +107,15 @@ fields its `*ErrorData` type declares; build `-32602` with
 `invalidParamsError(validate(...))` so issue messages are validator text. API keys travel in the connection
 config, never in payloads (an unknown `api_key` field is rejected).
 
+## Changes in 1.2.0 (additive minor release)
+
+**Compatibility note:** Existing `1.1.0` clients speaking `1.1.0` payloads remain fully compatible with a `1.2.0` server (every `1.1.0` input is valid in `1.2.0`, and the server echoes only submitted `Mitigation` fields and omits `tradeoff_options` unless `1.2.0` change scenarios are sent). Clients that opt into the new optional fields on closed inputs (`RequestContext`, `Mitigation`) require a `1.2.0` server and `1.2.0` validator on both sides, because `1.1.0` closed-object validators reject unknown properties on `RequestContext` and `Mitigation` (including when echoed inside `mitigations_applied`).
+
+1. **Multi-channel routing, `RequestContext` only:** optional `channel_provider` (`slack | teams | web`), `channel_id`, and `thread_id` on `RequestContext`, which is the routing shape for `reverify_with_mitigations` and `get_verification`. `verify_project` is unchanged: it still takes `organization_id`, `project_id`, `slack_channel_id` and `slack_thread_ts` at the top level of the bundle and has no provider-agnostic routing fields. `slack_channel_id` and `slack_thread_ts` remain required on `RequestContext` in `1.2.0` for `1.1.0` wire compatibility; `channel_id`/`thread_id` take precedence for non-Slack providers when set.
+2. **Structured `Mitigation` change scenarios:** optional `kind` (`add_work_package | defer_work_package | slip_dependency | shift_estimate | mitigate_risk`), `added_work_package`, `cost_delta`, `currency` (ISO-4217), and `attribution` (`internal | client | vendor`).
+3. **Trade-off outputs on `ReverifyResult` / `StoredVerification`:** optional `tradeoff_options[]` (`TradeOffOption`), `target_date_probability_delta`, and `decision_signoff_url` (all forbidden on `StoredVerification` when `run_kind` is `"verify"`).
+4. **Governed project counts on `Capabilities`:** optional `active_governed_projects` and `governed_projects_limit`.
+
 ## Changes from the 1.0.0 spec
 
 1.0.0 was a specification only: nothing implemented or shipped it, so 1.1.0
@@ -145,15 +154,16 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
 - dependencies, `related_wp_ids`, assumption `work_package_id` and
   `team_rationale` keys must name work packages in the bundle
 - `target_go_live_date ≥ start_date`
-- a mitigation needs a target and an effect; `estimate_shift` needs
-  `work_package_id`; risk deltas need `raid_item_id`
+- a mitigation needs a target and an effect (`defer_work_package` needs `work_package_id`; `add_work_package` needs `added_work_package`); for all kinds, `estimate_shift` needs `work_package_id`, risk deltas need `raid_item_id`, and `cost_delta` requires `currency`
+- `TradeOffOption` requires `p50 ≤ p80 ≤ p90` and `currency` whenever `cost_delta` is present
+- `StoredVerification` with `run_kind: "verify"` forbids all `ReverifyResult`-only fields (`baseline_verification_id`, delta fields, `mitigations_applied`, `tradeoff_options`, `target_date_probability_delta`, `decision_signoff_url`)
 - `Capabilities.upgrade_url` is required when `verification_entitled` is
   false or `verifications_remaining` is 0 (not when it is `null`, unlimited)
 - entitlement error `reason` matches the code (`quota_exhausted` for
   -32001, `not_entitled` for -32005); DAG error `cycle` is closed
 - `p10 ≤ p50 ≤ p80 ≤ p90`; `confidence_intervals` include 10/50/80/90 and
   match the p-fields; risk driver percentages sum to ≤ 100;
-  `target_date_probability` needs `target_go_live_date`
+  `target_date_probability`, `target_date_probability_delta`, and `tradeoff_options[].target_date_probability` all require `target_go_live_date`
 
 Dependency **cycles** are not a validation issue: servers detect them with
 `analyzeDependencies` and return `-32003 INVALID_NETWORK_DAG` with the cycle.

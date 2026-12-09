@@ -25,8 +25,8 @@ const walk = (node, visit, at = '#') => {
 };
 
 describe('contract version', () => {
-  test('is 1.1.0 everywhere', () => {
-    assert.equal(CONTRACT_VERSION, '1.1.0');
+  test('is 1.2.0 everywhere', () => {
+    assert.equal(CONTRACT_VERSION, '1.2.0');
     assert.equal(pkg.version, CONTRACT_VERSION);
     assert.equal(pkg.name, '@pocketpmo/mcp-contract');
     assert.equal(SCHEMA['x-contract-version'], CONTRACT_VERSION);
@@ -125,9 +125,10 @@ describe('schema document', () => {
     assert.deepEqual({ ...st.properties, run_kind: undefined }, { ...r.properties, run_kind: undefined });
     assert.deepEqual([...st.required].sort(), [...v.required, 'run_kind'].sort());
     const extra = Object.keys(r.properties).filter((k) => !(k in v.properties)).sort();
+    const requiredExtra = r.required.filter((k) => !(k in v.properties)).sort();
     // The discriminator is required inside "if" so a missing run_kind fails once, not six times.
     assert.deepEqual(st.if, { properties: { run_kind: { const: 'reverify' } }, required: ['run_kind'] });
-    assert.deepEqual([...st.then.required].sort(), extra);
+    assert.deepEqual([...st.then.required].sort(), requiredExtra);
     assert.deepEqual(Object.keys(st.else.properties).sort(), extra);
     for (const k of extra) assert.equal(st.else.properties[k], false, `else must forbid ${k}`);
   });

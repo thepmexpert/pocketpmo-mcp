@@ -1,0 +1,66 @@
+{
+  "type": "ReverifyWithMitigationsInput",
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "proj_drugx",
+      "slack_channel_id": "C0123ABCD",
+      "slack_thread_ts": "1796429100.000100",
+      "channel_provider": "slack",
+      "channel_id": "C0123ABCD",
+      "thread_id": "1796429100.000100"
+    },
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "idempotency_key": "C0123ABCD:1796429100.000100:tradeoff:1",
+    "mitigations": [
+      {
+        "id": "sc-add-sso",
+        "kind": "add_work_package",
+        "description": "Add SSO SAML integration requested by client security.",
+        "rationale": "Client security review mandated SAML before UAT.",
+        "added_work_package": {
+          "id": "wp-sso",
+          "name": "SSO SAML Integration",
+          "estimate": {
+            "optimistic": 3,
+            "most_likely": 5,
+            "pessimistic": 9,
+            "distribution": "pert"
+          },
+          "dependencies": [
+            "wp-1"
+          ],
+          "risk_categories": [
+            "security"
+          ]
+        },
+        "cost_delta": 4500,
+        "currency": "EUR",
+        "attribution": "client"
+      },
+      {
+        "id": "sc-defer-reports",
+        "kind": "defer_work_package",
+        "work_package_id": "wp-3",
+        "description": "Defer non-critical analytics export to Phase 2.",
+        "rationale": "Keeps go-live P80 within target at zero extra fee.",
+        "cost_delta": 0,
+        "currency": "EUR",
+        "attribution": "internal"
+      },
+      {
+        "id": "sc-vendor-slip",
+        "kind": "slip_dependency",
+        "work_package_id": "wp-2",
+        "description": "Vendor API sandbox delivery slipped by 4 working days.",
+        "estimate_shift": {
+          "optimistic": 3,
+          "most_likely": 4,
+          "pessimistic": 6
+        },
+        "rationale": "Vendor confirmed sandbox unavailable until next Thursday.",
+        "attribution": "vendor"
+      }
+    ]
+  }
+}

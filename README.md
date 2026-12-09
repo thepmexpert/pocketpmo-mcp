@@ -91,7 +91,7 @@ capped at 20 (newest first) and the cap is reported.
 
 ## Shared contract with Agent Waffle (`contract/`)
 
-`contract/` is `@pocketpmo/mcp-contract` 1.1.0: the shared types, JSON
+`contract/` is `@pocketpmo/mcp-contract` 1.2.0: the shared types, JSON
 Schema, error codes, retry policy and golden fixtures for the Waffle ×
 PocketPMO verification tools (`get_capabilities`, `verify_project`,
 `reverify_with_mitigations`, `get_verification`). It defines the contract
