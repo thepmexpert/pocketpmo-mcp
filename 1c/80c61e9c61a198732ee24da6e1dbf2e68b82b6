@@ -1,0 +1,19 @@
+contract/README.md
+  s_1fb8491594c67b::t_5e46c68efa906b 114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c80c61e9c61a198732ee24da6e1dbf2e68b82b6",
+  "prompts": {},
+  "sessions": {
+    "s_1fb8491594c67b": {
+      "agent_id": {
+        "tool": "opencode",
+        "id": "ses_da544f89effe6FePA4uQNgLxLP",
+        "model": "deepseek/deepseek-v4.1-flash"
+      },
+      "human_author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}
