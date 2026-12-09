@@ -1,0 +1,18 @@
+README.md
+  h_bb77324e13b22c 19,99-100,221
+server.js
+  h_bb77324e13b22c 12,37-50
+test/server-info.test.js
+  h_bb77324e13b22c 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8264d49ae76936df09d61b9e83b0453199a001dc",
+  "prompts": {},
+  "humans": {
+    "h_bb77324e13b22c": {
+      "author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}

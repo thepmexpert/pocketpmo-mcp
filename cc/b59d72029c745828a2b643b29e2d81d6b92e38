@@ -1,0 +1,14 @@
+test/server-info.test.js
+  h_bb77324e13b22c 23-28,47-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ccb59d72029c745828a2b643b29e2d81d6b92e38",
+  "prompts": {},
+  "humans": {
+    "h_bb77324e13b22c": {
+      "author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}
