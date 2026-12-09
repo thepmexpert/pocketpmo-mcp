@@ -1,4 +1,4 @@
-# @pocketpmo/mcp-contract 1.1.0
+# @pocketpmo/mcp-contract 1.2.0
 
 The shared MCP contract between **Agent Waffle** (`waffle-os`, MCP client) and
 **PocketPMO** (verification server). Both sides build against this folder;
@@ -106,6 +106,13 @@ messages are fixed catalog strings. `makeContractError` copies only the
 fields its `*ErrorData` type declares; build `-32602` with
 `invalidParamsError(validate(...))` so issue messages are validator text. API keys travel in the connection
 config, never in payloads (an unknown `api_key` field is rejected).
+
+## Changes in 1.2.0 (backwards-compatible)
+
+1. **Multi-channel `RequestContext`:** optional `channel_provider` (`slack | teams | web`), `channel_id`, and `thread_id` alongside the existing Slack fields.
+2. **Structured `Mitigation` change scenarios:** optional `kind` (`add_work_package | defer_work_package | slip_dependency | shift_estimate | mitigate_risk`), `added_work_package`, `cost_delta`, `currency` (ISO-4217), and `attribution` (`internal | client | vendor`).
+3. **Trade-off outputs on `ReverifyResult` / `StoredVerification`:** optional `tradeoff_options[]` (`TradeOffOption`), `target_date_probability_delta`, and `decision_signoff_url`.
+4. **Governed project counts on `Capabilities`:** optional `active_governed_projects` and `governed_projects_limit`.
 
 ## Changes from the 1.0.0 spec
 

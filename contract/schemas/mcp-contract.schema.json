@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.1.0/mcp-contract.schema.json",
+  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.2.0/mcp-contract.schema.json",
   "title": "PocketPMO x Agent Waffle shared MCP contract",
-  "x-contract-version": "1.1.0",
+  "x-contract-version": "1.2.0",
   "$comment": "Source of truth for @pocketpmo/mcp-contract. Inputs are closed (additionalProperties: false); results are open so older clients tolerate newer servers.",
   "$defs": {
     "ContractVersion": {
@@ -67,6 +67,41 @@
         "get_verification"
       ]
     },
+    "ChannelProvider": {
+      "type": "string",
+      "enum": [
+        "slack",
+        "teams",
+        "web"
+      ]
+    },
+    "ChangeScenarioKind": {
+      "type": "string",
+      "enum": [
+        "add_work_package",
+        "defer_work_package",
+        "slip_dependency",
+        "shift_estimate",
+        "mitigate_risk"
+      ]
+    },
+    "Attribution": {
+      "type": "string",
+      "enum": [
+        "internal",
+        "client",
+        "vendor"
+      ]
+    },
+    "TradeOffStrategy": {
+      "type": "string",
+      "enum": [
+        "paid_scope_add",
+        "scope_swap",
+        "excused_delay",
+        "custom"
+      ]
+    },
     "RequestContext": {
       "type": "object",
       "description": "Routing context (1 org : N Slack channels). reverify_with_mitigations and get_verification take it as a nested \"context\"; verify_project carries the same four fields at the top level of the bundle; get_capabilities takes only organization_id.",
@@ -94,6 +129,22 @@
           "type": "string",
           "pattern": "^[0-9]{1,16}\\.[0-9]{1,8}$(?!\\n)",
           "description": "Slack thread root ts."
+        },
+        "channel_provider": {
+          "$ref": "#/$defs/ChannelProvider",
+          "description": "Originating messaging or web provider (defaults to \"slack\")."
+        },
+        "channel_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Provider-agnostic channel identifier."
+        },
+        "thread_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Provider-agnostic thread identifier."
         }
       },
       "required": [
@@ -603,6 +654,29 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 4000
+        },
+        "kind": {
+          "$ref": "#/$defs/ChangeScenarioKind",
+          "description": "Structured change-scenario kind for scope additions, deferrals, or dependency slips."
+        },
+        "added_work_package": {
+          "$ref": "#/$defs/WorkPackage",
+          "description": "Candidate work package injected when kind is \"add_work_package\"."
+        },
+        "cost_delta": {
+          "type": "number",
+          "minimum": -100000000,
+          "maximum": 100000000,
+          "description": "Optional signed commercial cost delta in the declared currency."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$(?!\\n)",
+          "description": "ISO 4217 uppercase currency code (e.g. \"EUR\", \"USD\")."
+        },
+        "attribution": {
+          "$ref": "#/$defs/Attribution",
+          "description": "Party responsible for the change or delay."
         }
       },
       "required": [
@@ -612,9 +686,84 @@
       ],
       "additionalProperties": false,
       "x-semantics": [
-        "at least one of estimate_shift, risk_probability_delta, impact_days_delta",
+        "defer_work_package requires work_package_id; add_work_package requires added_work_package",
+        "otherwise at least one of estimate_shift, risk_probability_delta, impact_days_delta",
         "estimate_shift requires work_package_id",
         "risk_probability_delta / impact_days_delta require raid_item_id"
+      ]
+    },
+    "TradeOffOption": {
+      "type": "object",
+      "properties": {
+        "option_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "strategy": {
+          "$ref": "#/$defs/TradeOffStrategy"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80_delta_days": {
+          "type": "number",
+          "minimum": -100000,
+          "maximum": 100000,
+          "description": "Working days delta vs baseline P80; negative = improvement."
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "cost_delta": {
+          "type": "number",
+          "minimum": -100000000,
+          "maximum": 100000000
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$(?!\\n)"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "option_id",
+        "label",
+        "strategy",
+        "p50",
+        "p80",
+        "p90",
+        "p80_delta_days",
+        "summary"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "p50 <= p80 <= p90"
       ]
     },
     "RiskDriver": {
@@ -1008,6 +1157,24 @@
           },
           "minItems": 1,
           "maxItems": 500
+        },
+        "tradeoff_options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TradeOffOption"
+          },
+          "maxItems": 10,
+          "description": "Structured schedule/cost/scope trade-off options computed alongside the re-verification."
+        },
+        "target_date_probability_delta": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Change in P(finish <= target_go_live_date) vs baseline; positive = improvement."
+        },
+        "decision_signoff_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to the PocketPMO decision & trade-off sign-off view."
         }
       },
       "required": [
@@ -1187,6 +1354,24 @@
           },
           "minItems": 1,
           "maxItems": 500
+        },
+        "tradeoff_options": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TradeOffOption"
+          },
+          "maxItems": 10,
+          "description": "Structured schedule/cost/scope trade-off options computed alongside the re-verification."
+        },
+        "target_date_probability_delta": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "Change in P(finish <= target_go_live_date) vs baseline; positive = improvement."
+        },
+        "decision_signoff_url": {
+          "$ref": "#/$defs/HttpsUrl",
+          "description": "Deep link to the PocketPMO decision & trade-off sign-off view."
         }
       },
       "required": [
@@ -1239,7 +1424,10 @@
           "p50_delta_days": false,
           "p80_delta_days": false,
           "p90_delta_days": false,
-          "mitigations_applied": false
+          "mitigations_applied": false,
+          "tradeoff_options": false,
+          "target_date_probability_delta": false,
+          "decision_signoff_url": false
         }
       }
     },
@@ -1292,6 +1480,19 @@
         },
         "web_app_base_url": {
           "$ref": "#/$defs/HttpsUrl"
+        },
+        "active_governed_projects": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Distinct projects verified in the active billing period."
+        },
+        "governed_projects_limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Max active governed projects for this plan; null = unlimited."
         }
       },
       "required": [

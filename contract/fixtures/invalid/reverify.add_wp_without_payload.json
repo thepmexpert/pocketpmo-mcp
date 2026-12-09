@@ -1,0 +1,27 @@
+{
+  "type": "ReverifyWithMitigationsInput",
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "proj_drugx",
+      "slack_channel_id": "C0123ABCD",
+      "slack_thread_ts": "1796429100.000100"
+    },
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "idempotency_key": "C0123ABCD:1796429100.000100:bad-add",
+    "mitigations": [
+      {
+        "id": "sc-bad-add",
+        "kind": "add_work_package",
+        "description": "Add scope without specifying work package.",
+        "rationale": "Missing payload."
+      }
+    ]
+  },
+  "expect": [
+    {
+      "path": "/mitigations/0",
+      "rule": "mitigation_effect"
+    }
+  ]
+}

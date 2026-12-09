@@ -281,6 +281,18 @@ const SEMANTICS = {
   },
 
   Mitigation(m, path, ctx) {
+    if (m.kind === 'defer_work_package') {
+      if (m.work_package_id === undefined) {
+        report(ctx, path, 'mitigation_target', 'defer_work_package needs work_package_id');
+      }
+      return;
+    }
+    if (m.kind === 'add_work_package') {
+      if (m.added_work_package === undefined) {
+        report(ctx, path, 'mitigation_effect', 'add_work_package needs added_work_package');
+      }
+      return;
+    }
     const riskEffect = m.risk_probability_delta !== undefined || m.impact_days_delta !== undefined;
     if (m.estimate_shift === undefined && !riskEffect) {
       report(ctx, path, 'mitigation_effect', 'needs estimate_shift, risk_probability_delta or impact_days_delta');
@@ -292,6 +304,11 @@ const SEMANTICS = {
     } else if (riskEffect && m.raid_item_id === undefined) {
       report(ctx, path, 'mitigation_target', 'risk deltas need raid_item_id');
     }
+  },
+
+  TradeOffOption(o, path, ctx) {
+    if (o.p80 < o.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
+    if (o.p90 < o.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
   },
 
   ReverifyWithMitigationsInput(r, path, ctx) {

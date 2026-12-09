@@ -1,8 +1,8 @@
-// @pocketpmo/mcp-contract 1.1.0 — TypeScript view of schemas/mcp-contract.schema.json.
+// @pocketpmo/mcp-contract 1.2.0 — TypeScript view of schemas/mcp-contract.schema.json.
 // Hand-written; test/contract.types.test.js fails if a field name or its
 // optionality drifts from the JSON Schema. Keep string-literal unions on one line.
 
-export declare const CONTRACT_VERSION: "1.1.0";
+export declare const CONTRACT_VERSION: "1.2.0";
 
 /** Calendar date, YYYY-MM-DD, must exist. */
 export type IsoDate = string;
@@ -13,6 +13,10 @@ export type EstimationMode = "guided" | "assist" | "delegate";
 export type ConfidenceLevel = "high" | "medium" | "low";
 export type DistributionType = "pert" | "triangular" | "beta";
 export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification";
+export type ChannelProvider = "slack" | "teams" | "web";
+export type ChangeScenarioKind = "add_work_package" | "defer_work_package" | "slip_dependency" | "shift_estimate" | "mitigate_risk";
+export type Attribution = "internal" | "client" | "vendor";
+export type TradeOffStrategy = "paid_scope_add" | "scope_swap" | "excused_delay" | "custom";
 
 /** Routing context for every call: 1 PocketPMO org serves N Slack channels. */
 export interface RequestContext {
@@ -20,6 +24,9 @@ export interface RequestContext {
   project_id: string;
   slack_channel_id: string;
   slack_thread_ts: string;
+  channel_provider?: ChannelProvider;
+  channel_id?: string;
+  thread_id?: string;
 }
 
 export interface Assumption {
@@ -138,6 +145,26 @@ export interface Mitigation {
   /** Signed; result clamped to >= 0. */
   impact_days_delta?: number;
   rationale: string;
+  kind?: ChangeScenarioKind;
+  added_work_package?: WorkPackage;
+  cost_delta?: number;
+  currency?: string;
+  attribution?: Attribution;
+}
+
+export interface TradeOffOption {
+  option_id: string;
+  label: string;
+  strategy: TradeOffStrategy;
+  p50: IsoDate;
+  p80: IsoDate;
+  p90: IsoDate;
+  p80_delta_days: number;
+  target_date_probability?: number;
+  cost_delta?: number;
+  currency?: string;
+  summary: string;
+  scenarios?: Mitigation[];
 }
 
 export interface RiskDriver {
@@ -203,6 +230,9 @@ export interface ReverifyResult extends VerificationResult {
   p80_delta_days: number;
   p90_delta_days: number;
   mitigations_applied: Mitigation[];
+  tradeoff_options?: TradeOffOption[];
+  target_date_probability_delta?: number;
+  decision_signoff_url?: string;
 }
 
 /**
@@ -222,6 +252,9 @@ export interface StoredVerification extends VerificationResult {
   p80_delta_days?: number;
   p90_delta_days?: number;
   mitigations_applied?: Mitigation[];
+  tradeoff_options?: TradeOffOption[];
+  target_date_probability_delta?: number;
+  decision_signoff_url?: string;
 }
 
 export interface Capabilities {
@@ -236,6 +269,8 @@ export interface Capabilities {
   /** Required when not entitled or verifications_remaining is 0. */
   upgrade_url?: string;
   web_app_base_url: string;
+  active_governed_projects?: number;
+  governed_projects_limit?: number | null;
 }
 
 export interface ReverifyWithMitigationsInput {

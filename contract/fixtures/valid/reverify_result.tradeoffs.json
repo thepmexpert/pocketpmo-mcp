@@ -1,0 +1,127 @@
+{
+  "type": "ReverifyResult",
+  "value": {
+    "contract_version": "1.2.0",
+    "verification_id": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "organization_id": "org_acme",
+    "project_id": "proj_drugx",
+    "slack_channel_id": "C0123ABCD",
+    "slack_thread_ts": "1796429100.000100",
+    "p10": "2027-04-14",
+    "p50": "2027-05-03",
+    "p80": "2027-05-25",
+    "p90": "2027-06-08",
+    "target_go_live_date": "2027-06-01",
+    "target_date_probability": 0.83,
+    "target_date_probability_delta": 0.14,
+    "confidence_intervals": [
+      {
+        "percentile": 10,
+        "date": "2027-04-14"
+      },
+      {
+        "percentile": 50,
+        "date": "2027-05-03"
+      },
+      {
+        "percentile": 80,
+        "date": "2027-05-25"
+      },
+      {
+        "percentile": 90,
+        "date": "2027-06-08"
+      }
+    ],
+    "risk_drivers": [
+      {
+        "id": "rd-1",
+        "label": "Regulatory Dossier Approval",
+        "work_package_ids": [
+          "wp-1"
+        ],
+        "variance_contribution_pct": 42
+      }
+    ],
+    "critical_path": [
+      "wp-1",
+      "wp-2"
+    ],
+    "schedule_health_score": 74,
+    "iterations": 10000,
+    "seed": 42,
+    "duration_ms": 412,
+    "verified_at": "2026-12-09T11:45:00Z",
+    "resolved_calendar": {
+      "country_code": "IE",
+      "source": "country",
+      "weekend_days": [
+        6,
+        7
+      ],
+      "holiday_count": 3,
+      "custom_non_working_day_count": 0
+    },
+    "estimate_elicitation": {
+      "mode": "assist",
+      "assumptions_ledger": []
+    },
+    "web_app_url": "https://app.pocketpmo.com/verifications/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "decision_signoff_url": "https://app.pocketpmo.com/verifications/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d?view=decision",
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "p50_delta_days": -2,
+    "p80_delta_days": -4,
+    "p90_delta_days": -5,
+    "mitigations_applied": [
+      {
+        "id": "sc-defer-reports",
+        "kind": "defer_work_package",
+        "work_package_id": "wp-3",
+        "description": "Defer analytics export to Phase 2.",
+        "rationale": "Preserves launch date.",
+        "cost_delta": 0,
+        "currency": "EUR"
+      }
+    ],
+    "tradeoff_options": [
+      {
+        "option_id": "A",
+        "label": "Option A: Paid Scope Add",
+        "strategy": "paid_scope_add",
+        "p50": "2027-05-10",
+        "p80": "2027-06-03",
+        "p90": "2027-06-15",
+        "p80_delta_days": 5,
+        "target_date_probability": 0.68,
+        "cost_delta": 4500,
+        "currency": "EUR",
+        "summary": "Add requested scope (+5 working days at P80, +EUR 4,500)."
+      },
+      {
+        "option_id": "B",
+        "label": "Option B: Cost-Neutral Scope Swap",
+        "strategy": "scope_swap",
+        "p50": "2027-05-03",
+        "p80": "2027-05-25",
+        "p90": "2027-06-08",
+        "p80_delta_days": -4,
+        "target_date_probability": 0.83,
+        "cost_delta": 0,
+        "currency": "EUR",
+        "summary": "Defer wp-3 to keep launch inside target date at zero extra fee."
+      },
+      {
+        "option_id": "C",
+        "label": "Option C: Excused Delay",
+        "strategy": "excused_delay",
+        "p50": "2027-05-09",
+        "p80": "2027-06-01",
+        "p90": "2027-06-14",
+        "p80_delta_days": 4,
+        "target_date_probability": 0.8,
+        "cost_delta": 0,
+        "currency": "EUR",
+        "summary": "Record client-attributed schedule slip without extra charge."
+      }
+    ]
+  }
+}

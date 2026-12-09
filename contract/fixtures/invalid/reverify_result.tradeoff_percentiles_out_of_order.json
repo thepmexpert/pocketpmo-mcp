@@ -1,0 +1,71 @@
+{
+  "type": "ReverifyResult",
+  "value": {
+    "contract_version": "1.2.0",
+    "verification_id": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "organization_id": "org_acme",
+    "project_id": "proj_drugx",
+    "slack_channel_id": "C0123ABCD",
+    "slack_thread_ts": "1796429100.000100",
+    "p10": "2027-04-14",
+    "p50": "2027-05-03",
+    "p80": "2027-05-25",
+    "p90": "2027-06-08",
+    "confidence_intervals": [
+      { "percentile": 10, "date": "2027-04-14" },
+      { "percentile": 50, "date": "2027-05-03" },
+      { "percentile": 80, "date": "2027-05-25" },
+      { "percentile": 90, "date": "2027-06-08" }
+    ],
+    "risk_drivers": [],
+    "critical_path": ["wp-1"],
+    "schedule_health_score": 70,
+    "iterations": 10000,
+    "seed": 42,
+    "duration_ms": 120,
+    "verified_at": "2026-12-09T11:45:00Z",
+    "resolved_calendar": {
+      "country_code": "IE",
+      "source": "country",
+      "weekend_days": [6, 7],
+      "holiday_count": 1,
+      "custom_non_working_day_count": 0
+    },
+    "estimate_elicitation": {
+      "mode": "assist",
+      "assumptions_ledger": []
+    },
+    "web_app_url": "https://app.pocketpmo.com/verifications/9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+    "baseline_verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
+    "p50_delta_days": 0,
+    "p80_delta_days": 0,
+    "p90_delta_days": 0,
+    "mitigations_applied": [
+      {
+        "id": "sc-defer-reports",
+        "kind": "defer_work_package",
+        "work_package_id": "wp-3",
+        "description": "Defer analytics.",
+        "rationale": "Keep target date."
+      }
+    ],
+    "tradeoff_options": [
+      {
+        "option_id": "A",
+        "label": "Broken option",
+        "strategy": "paid_scope_add",
+        "p50": "2027-06-05",
+        "p80": "2027-05-25",
+        "p90": "2027-06-10",
+        "p80_delta_days": 1,
+        "summary": "p80 earlier than p50"
+      }
+    ]
+  },
+  "expect": [
+    {
+      "path": "/tradeoff_options/0/p80",
+      "rule": "percentile_order"
+    }
+  ]
+}
