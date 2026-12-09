@@ -104,7 +104,7 @@
     },
     "RequestContext": {
       "type": "object",
-      "description": "Routing context (1 org : N Slack channels). reverify_with_mitigations and get_verification take it as a nested \"context\"; verify_project carries the same four fields at the top level of the bundle; get_capabilities takes only organization_id.",
+      "description": "Routing context (1 org : N channels). slack_channel_id and slack_thread_ts remain required in 1.2.0 for 1.1.0 wire compatibility; optional channel_provider, channel_id and thread_id carry provider-agnostic routing metadata (taking precedence for non-Slack providers when set).",
       "properties": {
         "organization_id": {
           "type": "string",
@@ -688,8 +688,9 @@
       "x-semantics": [
         "defer_work_package requires work_package_id; add_work_package requires added_work_package",
         "otherwise at least one of estimate_shift, risk_probability_delta, impact_days_delta",
-        "estimate_shift requires work_package_id",
-        "risk_probability_delta / impact_days_delta require raid_item_id"
+        "estimate_shift requires work_package_id (for all kinds)",
+        "risk_probability_delta / impact_days_delta require raid_item_id (for all kinds)",
+        "cost_delta requires currency"
       ]
     },
     "TradeOffOption": {
@@ -763,7 +764,9 @@
       ],
       "additionalProperties": true,
       "x-semantics": [
-        "p50 <= p80 <= p90"
+        "p50 <= p80 <= p90",
+        "cost_delta requires currency",
+        "target_date_probability requires enclosing target_go_live_date"
       ]
     },
     "RiskDriver": {

@@ -88,13 +88,13 @@
         "label": "Option A: Paid Scope Add",
         "strategy": "paid_scope_add",
         "p50": "2027-05-10",
-        "p80": "2027-06-03",
+        "p80": "2027-06-07",
         "p90": "2027-06-15",
         "p80_delta_days": 5,
         "target_date_probability": 0.68,
         "cost_delta": 4500,
         "currency": "EUR",
-        "summary": "Add requested scope (+5 working days at P80, +EUR 4,500)."
+        "summary": "Add requested scope (+5 working days at P80 vs 2027-05-31 baseline, +EUR 4,500)."
       },
       {
         "option_id": "B",
@@ -107,20 +107,20 @@
         "target_date_probability": 0.83,
         "cost_delta": 0,
         "currency": "EUR",
-        "summary": "Defer wp-3 to keep launch inside target date at zero extra fee."
+        "summary": "Defer wp-3 to pull P80 4 working days ahead of 2027-05-31 baseline at zero extra fee."
       },
       {
         "option_id": "C",
         "label": "Option C: Excused Delay",
         "strategy": "excused_delay",
         "p50": "2027-05-09",
-        "p80": "2027-06-01",
+        "p80": "2027-06-04",
         "p90": "2027-06-14",
         "p80_delta_days": 4,
-        "target_date_probability": 0.8,
+        "target_date_probability": 0.72,
         "cost_delta": 0,
         "currency": "EUR",
-        "summary": "Record client-attributed schedule slip without extra charge."
+        "summary": "Record client-attributed schedule slip (+4 working days vs 2027-05-31 baseline) without extra charge."
       }
     ]
   }

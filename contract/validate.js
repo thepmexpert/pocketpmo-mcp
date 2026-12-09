@@ -242,6 +242,16 @@ function checkResult(r, path, ctx) {
   if (r.target_date_probability !== undefined && r.target_go_live_date === undefined) {
     report(ctx, `${path}/target_date_probability`, 'requires_target', 'requires target_go_live_date');
   }
+  if (r.target_date_probability_delta !== undefined && r.target_go_live_date === undefined) {
+    report(ctx, `${path}/target_date_probability_delta`, 'requires_target', 'requires target_go_live_date');
+  }
+  if (Array.isArray(r.tradeoff_options) && r.target_go_live_date === undefined) {
+    r.tradeoff_options.forEach((o, i) => {
+      if (o.target_date_probability !== undefined) {
+        report(ctx, `${path}/tradeoff_options/${i}/target_date_probability`, 'requires_target', 'requires target_go_live_date');
+      }
+    });
+  }
 }
 
 const SEMANTICS = {
@@ -281,34 +291,48 @@ const SEMANTICS = {
   },
 
   Mitigation(m, path, ctx) {
-    if (m.kind === 'defer_work_package') {
+    const riskEffect = m.risk_probability_delta !== undefined || m.impact_days_delta !== undefined;
+    const isDefer = m.kind === 'defer_work_package';
+    const isAdd = m.kind === 'add_work_package';
+    let reportedTarget = false;
+
+    if (isDefer) {
       if (m.work_package_id === undefined) {
         report(ctx, path, 'mitigation_target', 'defer_work_package needs work_package_id');
+        reportedTarget = true;
       }
-      return;
-    }
-    if (m.kind === 'add_work_package') {
+    } else if (isAdd) {
       if (m.added_work_package === undefined) {
         report(ctx, path, 'mitigation_effect', 'add_work_package needs added_work_package');
       }
-      return;
+    } else {
+      if (m.estimate_shift === undefined && !riskEffect) {
+        report(ctx, path, 'mitigation_effect', 'needs estimate_shift, risk_probability_delta or impact_days_delta');
+      }
+      if (m.work_package_id === undefined && m.raid_item_id === undefined) {
+        report(ctx, path, 'mitigation_target', 'needs work_package_id or raid_item_id');
+        reportedTarget = true;
+      }
     }
-    const riskEffect = m.risk_probability_delta !== undefined || m.impact_days_delta !== undefined;
-    if (m.estimate_shift === undefined && !riskEffect) {
-      report(ctx, path, 'mitigation_effect', 'needs estimate_shift, risk_probability_delta or impact_days_delta');
+
+    if (!reportedTarget) {
+      if (m.estimate_shift !== undefined && m.work_package_id === undefined) {
+        report(ctx, path, 'mitigation_target', 'estimate_shift needs work_package_id');
+      } else if (riskEffect && m.raid_item_id === undefined) {
+        report(ctx, path, 'mitigation_target', 'risk deltas need raid_item_id');
+      }
     }
-    if (m.work_package_id === undefined && m.raid_item_id === undefined) {
-      report(ctx, path, 'mitigation_target', 'needs work_package_id or raid_item_id');
-    } else if (m.estimate_shift !== undefined && m.work_package_id === undefined) {
-      report(ctx, path, 'mitigation_target', 'estimate_shift needs work_package_id');
-    } else if (riskEffect && m.raid_item_id === undefined) {
-      report(ctx, path, 'mitigation_target', 'risk deltas need raid_item_id');
+    if (m.cost_delta !== undefined && m.currency === undefined) {
+      report(ctx, path, 'required', 'missing required property "currency"');
     }
   },
 
   TradeOffOption(o, path, ctx) {
     if (o.p80 < o.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
     if (o.p90 < o.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
+    if (o.cost_delta !== undefined && o.currency === undefined) {
+      report(ctx, path, 'required', 'missing required property "currency"');
+    }
   },
 
   ReverifyWithMitigationsInput(r, path, ctx) {
