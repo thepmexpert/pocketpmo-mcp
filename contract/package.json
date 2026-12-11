@@ -1,6 +1,6 @@
 {
   "name": "@pocketpmo/mcp-contract",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Shared MCP contract between Agent Waffle (client) and PocketPMO (verification server): JSON Schema, TypeScript types, error codes, retry policy and golden fixtures.",
   "private": true,
   "type": "module",

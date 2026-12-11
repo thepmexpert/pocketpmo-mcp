@@ -1,4 +1,4 @@
-# @pocketpmo/mcp-contract 1.2.0
+# @pocketpmo/mcp-contract 1.3.0
 
 The shared MCP contract between **Agent Waffle** (`waffle-os`, MCP client) and
 **PocketPMO** (verification server). Both sides build against this folder;
@@ -16,7 +16,7 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `validate.js` | `validate(typeName, value)`: the schema plus the cross-field rules a schema can't express. Also `analyzeDependencies`, `applyEstimateShift`, `applyRiskMitigation`. |
 | `errors.js` + `error-codes.json` | Error catalog, `makeContractError(name, data)`, `errorInfo(code)`. |
 | `errors.js` + `retry-policy.json` | Retry policy and `retryDecision(failure, retriesSoFar)`. |
-| `tools.js` | MCP `tools/list` descriptors for the four tools, with self-contained `inputSchema` and `outputSchema`. |
+| `tools.js` | MCP `tools/list` descriptors for the six contract tools, with self-contained `inputSchema` and `outputSchema`. |
 | `fixtures/valid`, `fixtures/invalid` | Golden payloads. Each invalid fixture lists the exact issues (`path` + `rule`) a validator must report. Phase 2 and Phase 3 run these too. |
 
 ## Tools
@@ -27,6 +27,8 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `verify_project` | `VerifyProjectInput` (= `ProjectArtifactBundle`) | `VerificationResult` |
 | `reverify_with_mitigations` | `ReverifyWithMitigationsInput` | `ReverifyResult` |
 | `get_verification` | `GetVerificationInput` | `StoredVerification` |
+| `list_projects` | `ListProjectsInput` | `ListProjectsResult` |
+| `get_project_latest` | `GetProjectLatestInput` | `GetProjectLatestResult` |
 
 Inputs are closed (`additionalProperties: false`, so typos and stray fields
 are rejected). Results and their result-only objects (`VerificationResult`,
@@ -107,6 +109,12 @@ fields its `*ErrorData` type declares; build `-32602` with
 `invalidParamsError(validate(...))` so issue messages are validator text. API keys travel in the connection
 config, never in payloads (an unknown `api_key` field is rejected).
 
+## Changes in 1.3.0 (additive minor release)
+
+1. **Project memory & versioning discovery tools (`list_projects`, `get_project_latest`):** read-only lookups keyed by `organization_id` and `project_id` / `slack_channel_id`, returning `ProjectSummary`, `ProjectArtifactBundle`, `StoredVerification`, and `ProjectBaselineSummary` (`v1_summary`). `GetProjectLatestInput` requires at least one of `project_id` or `slack_channel_id`.
+2. **Non-committed What-If previews (`ReverifyWithMitigationsInput.commit_baseline`):** optional `boolean` (default `true`). When `false`, runs a counted What-If simulation without overwriting the project's committed baseline.
+3. **Version & drift metadata on results (`VerificationResult`, `ReverifyResult`, `StoredVerification`):** optional `version_number` (`integer >= 1`), `is_committed_baseline` (`boolean`), and `baseline_v1_p80` (`IsoDate`).
+
 ## Changes in 1.2.0 (additive minor release)
 
 **Compatibility note:** Existing `1.1.0` clients speaking `1.1.0` payloads remain fully compatible with a `1.2.0` server (every `1.1.0` input is valid in `1.2.0`, and the server echoes only submitted `Mitigation` fields and omits `tradeoff_options` unless `1.2.0` change scenarios are sent). Clients that opt into the new optional fields on closed inputs (`RequestContext`, `Mitigation`) require a `1.2.0` server and `1.2.0` validator on both sides, because `1.1.0` closed-object validators reject unknown properties on `RequestContext` and `Mitigation` (including when echoed inside `mitigations_applied`).
@@ -165,6 +173,8 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
 - `p10 ≤ p50 ≤ p80 ≤ p90`; `confidence_intervals` include 10/50/80/90 and
   match the p-fields; risk driver percentages sum to ≤ 100;
   `target_date_probability`, `target_date_probability_delta`, and `tradeoff_options[].target_date_probability` all require `target_go_live_date`
+- `GetProjectLatestInput` requires at least one of `project_id` or `slack_channel_id`
+- `ProjectSummary` and `ProjectBaselineSummary` keep `p50 ≤ p80 ≤ p90` when present; `ProjectSummary.target_date_probability` requires `target_go_live_date`
 
 Dependency **cycles** are not a validation issue: servers detect them with
 `analyzeDependencies` and return `-32003 INVALID_NETWORK_DAG` with the cycle.

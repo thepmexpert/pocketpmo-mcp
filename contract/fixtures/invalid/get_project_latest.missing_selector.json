@@ -1,0 +1,12 @@
+{
+  "type": "GetProjectLatestInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme"
+  }
+}

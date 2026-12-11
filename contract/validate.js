@@ -339,6 +339,31 @@ const SEMANTICS = {
     uniqueIds(r.mitigations, `${path}/mitigations`, ctx);
   },
 
+  GetProjectLatestInput(g, path, ctx) {
+    if (g.project_id === undefined && g.slack_channel_id === undefined) {
+      report(ctx, path, 'required', 'requires at least one of project_id or slack_channel_id');
+    }
+  },
+
+  ProjectSummary(s, path, ctx) {
+    if (s.p50 !== undefined && s.p80 !== undefined && s.p80 < s.p50) {
+      report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
+    }
+    if (s.p80 !== undefined && s.p90 !== undefined && s.p90 < s.p80) {
+      report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
+    } else if (s.p50 !== undefined && s.p90 !== undefined && s.p80 === undefined && s.p90 < s.p50) {
+      report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p50');
+    }
+    if (s.target_date_probability !== undefined && s.target_go_live_date === undefined) {
+      report(ctx, `${path}/target_date_probability`, 'requires_target', 'requires target_go_live_date');
+    }
+  },
+
+  ProjectBaselineSummary(s, path, ctx) {
+    if (s.p80 < s.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
+    if (s.p90 < s.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
+  },
+
   VerificationResult: checkResult,
   ReverifyResult: checkResult,
   StoredVerification: checkResult,

@@ -1,0 +1,7 @@
+{
+  "type": "GetProjectLatestInput",
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "C0123ABCD"
+  }
+}

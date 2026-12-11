@@ -25,8 +25,8 @@ const walk = (node, visit, at = '#') => {
 };
 
 describe('contract version', () => {
-  test('is 1.2.0 everywhere', () => {
-    assert.equal(CONTRACT_VERSION, '1.2.0');
+  test('is 1.3.0 everywhere', () => {
+    assert.equal(CONTRACT_VERSION, '1.3.0');
     assert.equal(pkg.version, CONTRACT_VERSION);
     assert.equal(pkg.name, '@pocketpmo/mcp-contract');
     assert.equal(SCHEMA['x-contract-version'], CONTRACT_VERSION);
@@ -96,7 +96,7 @@ describe('schema document', () => {
     for (const name of ['ProjectArtifactBundle', 'WorkPackage', 'ThreePointEstimate', 'Mitigation', 'RAIDItem', 'Assumption', 'RequestContext']) {
       assert.ok(closed(name), `${name} must be closed`);
     }
-    for (const name of ['VerificationResult', 'ReverifyResult', 'StoredVerification', 'Capabilities', 'ResolvedCalendar']) {
+    for (const name of ['VerificationResult', 'ReverifyResult', 'StoredVerification', 'Capabilities', 'ResolvedCalendar', 'ProjectSummary', 'ListProjectsResult', 'ProjectBaselineSummary', 'GetProjectLatestResult']) {
       assert.notEqual(SCHEMA.$defs[name].additionalProperties, false, `${name} must stay open`);
     }
   });
@@ -139,9 +139,16 @@ describe('schema document', () => {
 });
 
 describe('MCP tool descriptors', () => {
-  test('the four contract tools, in order, matching the ToolName enum', () => {
+  test('the six contract tools, in order, matching the ToolName enum', () => {
     assert.deepEqual(TOOL_NAMES, SCHEMA.$defs.ToolName.enum);
-    assert.deepEqual(TOOL_NAMES, ['get_capabilities', 'verify_project', 'reverify_with_mitigations', 'get_verification']);
+    assert.deepEqual(TOOL_NAMES, [
+      'get_capabilities',
+      'verify_project',
+      'reverify_with_mitigations',
+      'get_verification',
+      'list_projects',
+      'get_project_latest',
+    ]);
     assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
   });
 
@@ -152,6 +159,8 @@ describe('MCP tool descriptors', () => {
       verify_project: ['VerifyProjectInput', 'VerificationResult'],
       reverify_with_mitigations: ['ReverifyWithMitigationsInput', 'ReverifyResult'],
       get_verification: ['GetVerificationInput', 'StoredVerification'],
+      list_projects: ['ListProjectsInput', 'ListProjectsResult'],
+      get_project_latest: ['GetProjectLatestInput', 'GetProjectLatestResult'],
     });
   });
 
