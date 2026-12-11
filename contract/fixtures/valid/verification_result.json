@@ -1,7 +1,7 @@
 {
   "type": "VerificationResult",
   "value": {
-    "contract_version": "1.1.0",
+    "contract_version": "1.2.0",
     "verification_id": "3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90",
     "organization_id": "org_acme",
     "project_id": "proj_drugx",
@@ -68,6 +68,7 @@
         7
       ],
       "holiday_count": 3,
+      "holidays_available": true,
       "custom_non_working_day_count": 1
     },
     "estimate_elicitation": {

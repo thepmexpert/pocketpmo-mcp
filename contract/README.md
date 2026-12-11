@@ -115,6 +115,7 @@ config, never in payloads (an unknown `api_key` field is rejected).
 2. **Structured `Mitigation` change scenarios:** optional `kind` (`add_work_package | defer_work_package | slip_dependency | shift_estimate | mitigate_risk`), `added_work_package`, `cost_delta`, `currency` (ISO-4217), and `attribution` (`internal | client | vendor`).
 3. **Trade-off outputs on `ReverifyResult` / `StoredVerification`:** optional `tradeoff_options[]` (`TradeOffOption`), `target_date_probability_delta`, and `decision_signoff_url` (all forbidden on `StoredVerification` when `run_kind` is `"verify"`).
 4. **Governed project counts on `Capabilities`:** optional `active_governed_projects` and `governed_projects_limit`.
+5. **Holiday coverage flag on `ResolvedCalendar`:** optional `holidays_available` (`boolean`), `true` when the server has national holiday rows covering every calendar year of the simulated window and `false` when coverage is missing or incomplete.
 
 ## Changes from the 1.0.0 spec
 
