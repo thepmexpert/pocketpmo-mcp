@@ -263,3 +263,69 @@ describe('StoredVerification: run_kind is the trusted discriminator', () => {
     assert.equal(validate('ReverifyResult', fixture('reverify_result')).valid, true);
   });
 });
+
+describe('1.3.0 project memory, versioning, and What-If previews', () => {
+  test('GetProjectLatestInput accepts project_id alone, slack_channel_id alone, or both, and rejects neither', () => {
+    assert.equal(validate('GetProjectLatestInput', { organization_id: 'org_acme', project_id: 'proj_drugx' }).valid, true);
+    assert.equal(validate('GetProjectLatestInput', { organization_id: 'org_acme', slack_channel_id: 'C0123ABCD' }).valid, true);
+    assert.equal(validate('GetProjectLatestInput', { organization_id: 'org_acme', project_id: 'proj_drugx', slack_channel_id: 'C0123ABCD' }).valid, true);
+    const missing = validate('GetProjectLatestInput', { organization_id: 'org_acme' });
+    assert.equal(missing.valid, false);
+    assert.deepEqual(missing.issues.map(({ path: p, rule }) => ({ path: p, rule })), [{ path: '', rule: 'required' }]);
+  });
+
+  test('GetProjectLatestResult validates when found is false', () => {
+    assert.equal(validate('GetProjectLatestResult', { contract_version: '1.3.0', found: false }).valid, true);
+  });
+
+  test('ProjectSummary enforces percentile order and target_date_probability requires target_go_live_date', () => {
+    const base = {
+      project_id: 'proj_drugx',
+      project_name: 'Drug X',
+      current_version: 1,
+      current_verification_id: '3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90',
+      updated_at: '2026-12-11T16:00:00Z',
+      web_app_url: 'https://app.pocketpmo.com/verifications/3f6c2a9e-8d1b-4c7a-9f0e-2b5d6c7e8f90',
+    };
+    assert.equal(validate('ProjectSummary', base).valid, true);
+    const badPct = validate('ProjectSummary', { ...base, p50: '2027-06-01', p90: '2027-05-01' });
+    assert.equal(badPct.valid, false);
+    assert.deepEqual(badPct.issues.map(({ path: p, rule }) => ({ path: p, rule })), [{ path: '/p90', rule: 'percentile_order' }]);
+
+    const badTarget = validate('ProjectSummary', { ...base, target_date_probability: 0.7 });
+    assert.equal(badTarget.valid, false);
+    assert.deepEqual(badTarget.issues.map(({ path: p, rule }) => ({ path: p, rule })), [{ path: '/target_date_probability', rule: 'requires_target' }]);
+  });
+
+  test('VerificationResult and StoredVerification accept version_number, is_committed_baseline, and baseline_v1_p80', () => {
+    const v = {
+      ...fixture('verification_result'),
+      contract_version: '1.3.0',
+      version_number: 1,
+      is_committed_baseline: true,
+      baseline_v1_p80: '2027-06-18',
+    };
+    assert.equal(validate('VerificationResult', v).valid, true);
+
+    const stVerify = { ...v, run_kind: 'verify' };
+    assert.equal(validate('StoredVerification', stVerify).valid, true);
+
+    const stPreview = {
+      ...fixture('get_verification.output.reverify_run'),
+      contract_version: '1.3.0',
+      is_committed_baseline: false,
+      baseline_v1_p80: '2027-06-18',
+    };
+    assert.equal(validate('StoredVerification', stPreview).valid, true);
+
+    for (const [typeName, payload] of [
+      ['VerificationResult', { ...fixture('verification_result'), is_committed_baseline: false, version_number: 1 }],
+      ['ReverifyResult', { ...fixture('reverify_result.whatif'), version_number: 1 }],
+      ['StoredVerification', { ...stPreview, version_number: 1 }],
+    ]) {
+      const bad = validate(typeName, payload);
+      assert.equal(bad.valid, false, `${typeName} must reject version_number on preview`);
+      assert.deepEqual(bad.issues.map(({ path: p, rule }) => ({ path: p, rule })), [{ path: '/version_number', rule: 'not_allowed' }]);
+    }
+  });
+});

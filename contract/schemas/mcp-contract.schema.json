@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.2.0/mcp-contract.schema.json",
+  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.3.0/mcp-contract.schema.json",
   "title": "PocketPMO x Agent Waffle shared MCP contract",
-  "x-contract-version": "1.2.0",
+  "x-contract-version": "1.3.0",
   "$comment": "Source of truth for @pocketpmo/mcp-contract. Inputs are closed (additionalProperties: false); results are open so older clients tolerate newer servers.",
   "$defs": {
     "ContractVersion": {
@@ -64,7 +64,9 @@
         "get_capabilities",
         "verify_project",
         "reverify_with_mitigations",
-        "get_verification"
+        "get_verification",
+        "list_projects",
+        "get_project_latest"
       ]
     },
     "ChannelProvider": {
@@ -993,6 +995,19 @@
         "web_app_url": {
           "$ref": "#/$defs/HttpsUrl",
           "description": "Deep link to this run in the PocketPMO web app."
+        },
+        "version_number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based committed baseline version (v1, v2, ...); omitted on non-committed What-If previews."
+        },
+        "is_committed_baseline": {
+          "type": "boolean",
+          "description": "True when this run was committed as the project baseline; false for What-If previews."
+        },
+        "baseline_v1_p80": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "P80 go-live date of the original committed v1 baseline, for drift display."
         }
       },
       "required": [
@@ -1023,7 +1038,8 @@
         "p10 <= p50 <= p80 <= p90",
         "confidence_intervals include 10/50/80/90 equal to the p-fields",
         "sum(variance_contribution_pct) <= 100",
-        "target_date_probability requires target_go_live_date"
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
       ]
     },
     "ReverifyResult": {
@@ -1135,6 +1151,19 @@
           "$ref": "#/$defs/HttpsUrl",
           "description": "Deep link to this run in the PocketPMO web app."
         },
+        "version_number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based committed baseline version (v1, v2, ...); omitted on non-committed What-If previews."
+        },
+        "is_committed_baseline": {
+          "type": "boolean",
+          "description": "True when this run was committed as the project baseline; false for What-If previews."
+        },
+        "baseline_v1_p80": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "P80 go-live date of the original committed v1 baseline, for drift display."
+        },
         "baseline_verification_id": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
@@ -1212,7 +1241,14 @@
         "p90_delta_days",
         "mitigations_applied"
       ],
-      "additionalProperties": true
+      "additionalProperties": true,
+      "x-semantics": [
+        "p10 <= p50 <= p80 <= p90",
+        "confidence_intervals include 10/50/80/90 equal to the p-fields",
+        "sum(variance_contribution_pct) <= 100",
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
+      ]
     },
     "StoredVerification": {
       "type": "object",
@@ -1323,6 +1359,19 @@
         "web_app_url": {
           "$ref": "#/$defs/HttpsUrl",
           "description": "Deep link to this run in the PocketPMO web app."
+        },
+        "version_number": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based committed baseline version (v1, v2, ...); omitted on non-committed What-If previews."
+        },
+        "is_committed_baseline": {
+          "type": "boolean",
+          "description": "True when this run was committed as the project baseline; false for What-If previews."
+        },
+        "baseline_v1_p80": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "P80 go-live date of the original committed v1 baseline, for drift display."
         },
         "run_kind": {
           "type": "string",
@@ -1436,7 +1485,14 @@
           "target_date_probability_delta": false,
           "decision_signoff_url": false
         }
-      }
+      },
+      "x-semantics": [
+        "p10 <= p50 <= p80 <= p90",
+        "confidence_intervals include 10/50/80/90 equal to the p-fields",
+        "sum(variance_contribution_pct) <= 100",
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
+      ]
     },
     "Capabilities": {
       "type": "object",
@@ -1543,6 +1599,11 @@
           },
           "minItems": 1,
           "maxItems": 500
+        },
+        "commit_baseline": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true (default), commits the re-verified run as the next project baseline (vN+1). When false, runs a What-If preview without mutating the committed baseline."
         }
       },
       "required": [
@@ -1584,6 +1645,213 @@
         "organization_id"
       ],
       "additionalProperties": false
+    },
+    "ListProjectsInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Optional Slack channel id (C…, G… or D…) to prioritize or filter channel-linked projects."
+        }
+      },
+      "required": [
+        "organization_id"
+      ],
+      "additionalProperties": false
+    },
+    "ProjectSummary": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "current_version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "1-based latest committed baseline version."
+        },
+        "current_verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…) linked to this project, if any."
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_date_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "updated_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name",
+        "current_version",
+        "current_verification_id",
+        "updated_at",
+        "web_app_url"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "p50 <= p80 <= p90 when present",
+        "target_date_probability requires target_go_live_date"
+      ]
+    },
+    "ListProjectsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectSummary"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "contract_version",
+        "organization_id",
+        "projects"
+      ],
+      "additionalProperties": true
+    },
+    "GetProjectLatestInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO organization (1 per org; serves N Slack channels)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "PocketPMO project id."
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id (C…, G… or D…)."
+        }
+      },
+      "required": [
+        "organization_id"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "requires at least one of project_id or slack_channel_id"
+      ]
+    },
+    "ProjectBaselineSummary": {
+      "type": "object",
+      "description": "Original v1 baseline summary for drift comparison.",
+      "properties": {
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "verified_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        }
+      },
+      "required": [
+        "verification_id",
+        "p50",
+        "p80",
+        "p90",
+        "verified_at"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "p50 <= p80 <= p90"
+      ]
+    },
+    "GetProjectLatestResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "found": {
+          "type": "boolean"
+        },
+        "project": {
+          "$ref": "#/$defs/ProjectSummary"
+        },
+        "latest_bundle": {
+          "$ref": "#/$defs/ProjectArtifactBundle"
+        },
+        "latest_result": {
+          "$ref": "#/$defs/StoredVerification"
+        },
+        "v1_summary": {
+          "$ref": "#/$defs/ProjectBaselineSummary"
+        }
+      },
+      "required": [
+        "contract_version",
+        "found"
+      ],
+      "additionalProperties": true
     },
     "ValidationIssue": {
       "type": "object",

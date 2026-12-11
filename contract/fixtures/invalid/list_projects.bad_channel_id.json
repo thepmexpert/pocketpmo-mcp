@@ -1,0 +1,13 @@
+{
+  "type": "ListProjectsInput",
+  "expect": [
+    {
+      "path": "/slack_channel_id",
+      "rule": "pattern"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "bad-channel"
+  }
+}

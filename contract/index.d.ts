@@ -1,8 +1,8 @@
-// @pocketpmo/mcp-contract 1.2.0 — TypeScript view of schemas/mcp-contract.schema.json.
+// @pocketpmo/mcp-contract 1.3.0 — TypeScript view of schemas/mcp-contract.schema.json.
 // Hand-written; test/contract.types.test.js fails if a field name or its
 // optionality drifts from the JSON Schema. Keep string-literal unions on one line.
 
-export declare const CONTRACT_VERSION: "1.2.0";
+export declare const CONTRACT_VERSION: "1.3.0";
 
 /** Calendar date, YYYY-MM-DD, must exist. */
 export type IsoDate = string;
@@ -12,7 +12,7 @@ export type IsoDateTime = string;
 export type EstimationMode = "guided" | "assist" | "delegate";
 export type ConfidenceLevel = "high" | "medium" | "low";
 export type DistributionType = "pert" | "triangular" | "beta";
-export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification";
+export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest";
 export type ChannelProvider = "slack" | "teams" | "web";
 export type ChangeScenarioKind = "add_work_package" | "defer_work_package" | "slip_dependency" | "shift_estimate" | "mitigate_risk";
 export type Attribution = "internal" | "client" | "vendor";
@@ -223,6 +223,9 @@ export interface VerificationResult {
   estimate_elicitation: EstimateElicitation;
   /** https deep link to the run in PocketPMO. */
   web_app_url: string;
+  version_number?: number;
+  is_committed_baseline?: boolean;
+  baseline_v1_p80?: IsoDate;
 }
 
 export interface ReverifyResult extends VerificationResult {
@@ -280,6 +283,7 @@ export interface ReverifyWithMitigationsInput {
   baseline_verification_id: string;
   idempotency_key: string;
   mitigations: Mitigation[];
+  commit_baseline?: boolean;
 }
 
 export interface GetVerificationInput {
@@ -289,6 +293,55 @@ export interface GetVerificationInput {
 
 export interface GetCapabilitiesInput {
   organization_id: string;
+}
+
+export interface ListProjectsInput {
+  organization_id: string;
+  slack_channel_id?: string;
+}
+
+export interface ProjectSummary {
+  project_id: string;
+  project_name: string;
+  current_version: number;
+  current_verification_id: string;
+  slack_channel_id?: string;
+  p50?: IsoDate;
+  p80?: IsoDate;
+  p90?: IsoDate;
+  target_go_live_date?: IsoDate;
+  target_date_probability?: number;
+  updated_at: IsoDateTime;
+  web_app_url: string;
+}
+
+export interface ListProjectsResult {
+  contract_version: string;
+  organization_id: string;
+  projects: ProjectSummary[];
+}
+
+export interface GetProjectLatestInput {
+  organization_id: string;
+  project_id?: string;
+  slack_channel_id?: string;
+}
+
+export interface ProjectBaselineSummary {
+  verification_id: string;
+  p50: IsoDate;
+  p80: IsoDate;
+  p90: IsoDate;
+  verified_at: IsoDateTime;
+}
+
+export interface GetProjectLatestResult {
+  contract_version: string;
+  found: boolean;
+  project?: ProjectSummary;
+  latest_bundle?: ProjectArtifactBundle;
+  latest_result?: StoredVerification;
+  v1_summary?: ProjectBaselineSummary;
 }
 
 // ---------------------------------------------------------------------------

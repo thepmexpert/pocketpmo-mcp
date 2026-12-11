@@ -91,10 +91,11 @@ capped at 20 (newest first) and the cap is reported.
 
 ## Shared contract with Agent Waffle (`contract/`)
 
-`contract/` is `@pocketpmo/mcp-contract` 1.2.0: the shared types, JSON
+`contract/` is `@pocketpmo/mcp-contract` 1.3.0: the shared types, JSON
 Schema, error codes, retry policy and golden fixtures for the Waffle ×
 PocketPMO verification tools (`get_capabilities`, `verify_project`,
-`reverify_with_mitigations`, `get_verification`). It defines the contract
+`reverify_with_mitigations`, `get_verification`) and project-memory
+lookups (`list_projects`, `get_project_latest`). It defines the contract
 only; the verification engine is implemented separately against it. See
 [`contract/README.md`](https://github.com/thepmexpert/pocketpmo-mcp/blob/main/contract/README.md)
 (absolute link — `contract/` is not part of the npm tarball).

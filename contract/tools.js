@@ -59,4 +59,10 @@ export const TOOLS = deepFreeze([
   tool('get_verification',
     'Fetch a stored verification run by id for Slack rendering or audit. Returns the full stored record: for a run created by reverify_with_mitigations that includes all five ReverifyResult fields (baseline_verification_id, p50_delta_days, p80_delta_days, p90_delta_days, mitigations_applied). Only runs that belong to the calling organization are visible.',
     'GetVerificationInput', 'StoredVerification'),
+  tool('list_projects',
+    'List projects stored for an organization, optionally prioritizing or filtering by a Slack channel, with each project\'s current committed baseline version, PocketPMO deep link and, when available, P50/P80/P90 dates. Free read-only lookup.',
+    'ListProjectsInput', 'ListProjectsResult'),
+  tool('get_project_latest',
+    'Fetch a project\'s latest committed baseline by project_id or slack_channel_id, including its ProjectSummary, latest ProjectArtifactBundle, latest StoredVerification and, when available, original v1 summary for drift comparison. Free read-only lookup.',
+    'GetProjectLatestInput', 'GetProjectLatestResult'),
 ]);
