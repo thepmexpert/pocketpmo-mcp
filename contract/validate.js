@@ -252,6 +252,9 @@ function checkResult(r, path, ctx) {
       }
     });
   }
+  if (r.is_committed_baseline === false && r.version_number !== undefined) {
+    report(ctx, `${path}/version_number`, 'not_allowed', 'must be omitted when is_committed_baseline is false');
+  }
 }
 
 const SEMANTICS = {

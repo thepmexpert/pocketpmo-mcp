@@ -175,6 +175,7 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
   `target_date_probability`, `target_date_probability_delta`, and `tradeoff_options[].target_date_probability` all require `target_go_live_date`
 - `GetProjectLatestInput` requires at least one of `project_id` or `slack_channel_id`
 - `ProjectSummary` and `ProjectBaselineSummary` keep `p50 ≤ p80 ≤ p90` when present; `ProjectSummary.target_date_probability` requires `target_go_live_date`
+- `VerificationResult`, `ReverifyResult`, and `StoredVerification` forbid `version_number` when `is_committed_baseline` is `false`
 
 Dependency **cycles** are not a validation issue: servers detect them with
 `analyzeDependencies` and return `-32003 INVALID_NETWORK_DAG` with the cycle.

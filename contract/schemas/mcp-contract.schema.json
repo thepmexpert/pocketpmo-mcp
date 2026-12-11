@@ -1038,7 +1038,8 @@
         "p10 <= p50 <= p80 <= p90",
         "confidence_intervals include 10/50/80/90 equal to the p-fields",
         "sum(variance_contribution_pct) <= 100",
-        "target_date_probability requires target_go_live_date"
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
       ]
     },
     "ReverifyResult": {
@@ -1240,7 +1241,14 @@
         "p90_delta_days",
         "mitigations_applied"
       ],
-      "additionalProperties": true
+      "additionalProperties": true,
+      "x-semantics": [
+        "p10 <= p50 <= p80 <= p90",
+        "confidence_intervals include 10/50/80/90 equal to the p-fields",
+        "sum(variance_contribution_pct) <= 100",
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
+      ]
     },
     "StoredVerification": {
       "type": "object",
@@ -1477,7 +1485,14 @@
           "target_date_probability_delta": false,
           "decision_signoff_url": false
         }
-      }
+      },
+      "x-semantics": [
+        "p10 <= p50 <= p80 <= p90",
+        "confidence_intervals include 10/50/80/90 equal to the p-fields",
+        "sum(variance_contribution_pct) <= 100",
+        "target_date_probability requires target_go_live_date",
+        "version_number omitted when is_committed_baseline is false"
+      ]
     },
     "Capabilities": {
       "type": "object",
@@ -1735,7 +1750,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ProjectSummary"
-          }
+          },
+          "maxItems": 100
         }
       },
       "required": [

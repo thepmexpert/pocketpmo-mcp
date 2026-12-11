@@ -317,5 +317,15 @@ describe('1.3.0 project memory, versioning, and What-If previews', () => {
       baseline_v1_p80: '2027-06-18',
     };
     assert.equal(validate('StoredVerification', stPreview).valid, true);
+
+    for (const [typeName, payload] of [
+      ['VerificationResult', { ...fixture('verification_result'), is_committed_baseline: false, version_number: 1 }],
+      ['ReverifyResult', { ...fixture('reverify_result.whatif'), version_number: 1 }],
+      ['StoredVerification', { ...stPreview, version_number: 1 }],
+    ]) {
+      const bad = validate(typeName, payload);
+      assert.equal(bad.valid, false, `${typeName} must reject version_number on preview`);
+      assert.deepEqual(bad.issues.map(({ path: p, rule }) => ({ path: p, rule })), [{ path: '/version_number', rule: 'not_allowed' }]);
+    }
   });
 });
