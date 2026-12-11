@@ -190,6 +190,8 @@ export interface ResolvedCalendar {
   /** ISO weekdays, 1 = Monday … 7 = Sunday. */
   weekend_days: number[];
   holiday_count: number;
+  /** True when holiday data covers every calendar year of the simulated window. */
+  holidays_available?: boolean;
   custom_non_working_day_count: number;
 }
 

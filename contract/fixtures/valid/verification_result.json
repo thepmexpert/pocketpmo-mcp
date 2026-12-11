@@ -68,6 +68,7 @@
         7
       ],
       "holiday_count": 3,
+      "holidays_available": true,
       "custom_non_working_day_count": 1
     },
     "estimate_elicitation": {

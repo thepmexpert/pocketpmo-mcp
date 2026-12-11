@@ -867,6 +867,10 @@
           "minimum": 0,
           "description": "Holidays falling inside the simulated window."
         },
+        "holidays_available": {
+          "type": "boolean",
+          "description": "True when the server has national holiday data covering every calendar year in the simulated window; false when coverage is missing or incomplete."
+        },
         "custom_non_working_day_count": {
           "type": "integer",
           "minimum": 0
