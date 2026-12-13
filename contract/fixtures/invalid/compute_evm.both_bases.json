@@ -1,0 +1,40 @@
+{
+  "type": "ComputeEvmInput",
+  "expect": [
+    {
+      "path": "/milestone_basis",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "status_date": "2027-03-01",
+    "milestone_basis": {
+      "bac": 400000,
+      "start_date": "2027-01-01",
+      "planned_finish_date": "2027-06-30",
+      "milestones": [
+        {
+          "percentage": 25,
+          "cost": 110000,
+          "progress": 1
+        },
+        {
+          "percentage": 25,
+          "cost": 30000,
+          "progress": 0.1
+        },
+        {
+          "percentage": 50,
+          "cost": 0,
+          "progress": 0
+        }
+      ]
+    },
+    "figures": {
+      "pv": 1,
+      "ev": 1,
+      "ac": 1
+    }
+  }
+}

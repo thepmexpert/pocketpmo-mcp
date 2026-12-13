@@ -202,6 +202,15 @@ function uniqueIds(items, basePath, ctx, field = 'id') {
   });
 }
 
+// A task list: ids unique, every dependency names a task in the same list.
+function taskSet(tasks, basePath, ctx) {
+  uniqueIds(tasks, basePath, ctx);
+  const ids = new Set(tasks.map((t) => t.id));
+  tasks.forEach((t, i) => t.dependencies.forEach((dep, j) => {
+    if (!ids.has(dep)) report(ctx, `${basePath}/${i}/dependencies/${j}`, 'unknown_reference', 'is not a task id in this list');
+  }));
+}
+
 function checkResult(r, path, ctx) {
   const p = { 10: r.p10, 50: r.p50, 80: r.p80, 90: r.p90 };
   for (let i = 1; i < ORDERED_PERCENTILES.length; i += 1) {
@@ -374,7 +383,76 @@ const SEMANTICS = {
   Capabilities(c, path, ctx) {
     if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {
       report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when verification is not entitled or the quota is used up');
+    } else if (c.tool_groups?.compute?.entitled === false && c.upgrade_url === undefined) {
+      report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when compute tools are not entitled');
     }
+  },
+
+  // ---- 1.4.0 compute tools ----------------------------------------------
+  ComputePertInput(x, path, ctx) {
+    taskSet(x.tasks, `${path}/tasks`, ctx);
+  },
+
+  ComputePertResult(r, path, ctx) {
+    if (r.completion_probability !== undefined && r.target_duration_days === undefined) {
+      report(ctx, `${path}/completion_probability`, 'requires_target', 'requires target_duration_days');
+    }
+  },
+
+  ComputeCriticalPathInput(x, path, ctx) {
+    taskSet(x.tasks, `${path}/tasks`, ctx);
+  },
+
+  EvmMilestoneBasis(b, path, ctx) {
+    if (b.planned_finish_date < b.start_date) {
+      report(ctx, `${path}/planned_finish_date`, 'date_order', 'must not be before start_date');
+    }
+  },
+
+  ComputeEvmInput(x, path, ctx) {
+    if (x.figures === undefined && x.milestone_basis === undefined) {
+      report(ctx, path, 'required', 'requires one of figures or milestone_basis');
+    } else if (x.figures !== undefined && x.milestone_basis !== undefined) {
+      report(ctx, `${path}/milestone_basis`, 'not_allowed', 'must be omitted when figures is given');
+    } else if (x.milestone_basis !== undefined && x.status_date === undefined) {
+      report(ctx, path, 'required', 'missing required property "status_date"');
+    }
+  },
+
+  ScoreRisksInput(x, path, ctx) {
+    uniqueIds(x.risks, `${path}/risks`, ctx);
+  },
+
+  EstimateRomInput(x, path, ctx) {
+    const field = { effort: 'effort_days', developers: 'developers', months: 'months' };
+    const solved = field[x.solve_for];
+    if (x[solved] !== undefined) report(ctx, `${path}/${solved}`, 'not_allowed', 'must be omitted: it is the quantity being solved for');
+    for (const name of Object.values(field)) {
+      if (name !== solved && x[name] === undefined) report(ctx, path, 'required', `missing required property "${name}"`);
+    }
+  },
+
+  ChanceOfDateInput(x, path, ctx) {
+    taskSet(x.tasks, `${path}/tasks`, ctx);
+  },
+
+  ExplainForecastInput(x, path, ctx) {
+    taskSet(x.tasks, `${path}/tasks`, ctx);
+  },
+
+  ForecastPercentiles(f, path, ctx) {
+    if (f.p80 < f.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
+    if (f.p90 < f.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
+  },
+
+  ExplainForecastResult(r, path, ctx) {
+    if (r.target_chance !== undefined && r.target_go_live_date === undefined) {
+      report(ctx, `${path}/target_chance`, 'requires_target', 'requires target_go_live_date');
+    }
+  },
+
+  PreviewWhatIfInput(x, path, ctx) {
+    uniqueIds(x.mitigations, `${path}/mitigations`, ctx);
   },
 
   EntitlementErrorData(d, path, ctx) {

@@ -1,0 +1,25 @@
+{
+  "type": "PreviewWhatIfInput",
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "proj_1",
+      "slack_channel_id": "C0123ABCD",
+      "slack_thread_ts": "1700000000.000100"
+    },
+    "baseline_verification_id": "ver_123",
+    "mitigations": [
+      {
+        "id": "m-1",
+        "description": "Pair two developers",
+        "rationale": "Shared knowledge reduces rework",
+        "work_package_id": "wp-2",
+        "estimate_shift": {
+          "optimistic": -1,
+          "most_likely": -2,
+          "pessimistic": -3
+        }
+      }
+    ]
+  }
+}

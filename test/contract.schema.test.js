@@ -9,6 +9,8 @@ import {
   TYPE_NAMES,
   TOOLS,
   TOOL_NAMES,
+  VERIFICATION_TOOLS,
+  COMPUTE_TOOLS,
   schemaFor,
   validate,
 } from '../contract/index.js';
@@ -25,8 +27,8 @@ const walk = (node, visit, at = '#') => {
 };
 
 describe('contract version', () => {
-  test('is 1.3.0 everywhere', () => {
-    assert.equal(CONTRACT_VERSION, '1.3.0');
+  test('is 1.4.0 everywhere', () => {
+    assert.equal(CONTRACT_VERSION, '1.4.0');
     assert.equal(pkg.version, CONTRACT_VERSION);
     assert.equal(pkg.name, '@pocketpmo/mcp-contract');
     assert.equal(SCHEMA['x-contract-version'], CONTRACT_VERSION);
@@ -139,7 +141,7 @@ describe('schema document', () => {
 });
 
 describe('MCP tool descriptors', () => {
-  test('the six contract tools, in order, matching the ToolName enum', () => {
+  test('the fourteen contract tools, in order, matching the ToolName enum', () => {
     assert.deepEqual(TOOL_NAMES, SCHEMA.$defs.ToolName.enum);
     assert.deepEqual(TOOL_NAMES, [
       'get_capabilities',
@@ -148,8 +150,36 @@ describe('MCP tool descriptors', () => {
       'get_verification',
       'list_projects',
       'get_project_latest',
+      'compute_pert',
+      'compute_critical_path',
+      'compute_evm',
+      'score_risks',
+      'estimate_rom',
+      'chance_of_date',
+      'explain_forecast',
+      'preview_whatif',
     ]);
     assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
+  });
+
+  test('every tool is in exactly one group: verification (1.3.0) or compute (1.4.0)', () => {
+    assert.deepEqual([...VERIFICATION_TOOLS, ...COMPUTE_TOOLS], TOOL_NAMES);
+    assert.equal(new Set([...VERIFICATION_TOOLS, ...COMPUTE_TOOLS]).size, TOOL_NAMES.length);
+  });
+
+  test('annotations: only verify_project and reverify_with_mitigations write; nothing reaches an open world', () => {
+    for (const t of TOOLS) {
+      const writes = t.name === 'verify_project' || t.name === 'reverify_with_mitigations';
+      assert.equal(t.annotations.readOnlyHint, !writes, `${t.name} readOnlyHint`);
+      assert.equal(t.annotations.idempotentHint, true, `${t.name} idempotentHint`);
+      assert.equal(t.annotations.openWorldHint, false, `${t.name} openWorldHint`);
+    }
+  });
+
+  test('compute tool descriptions say paid plans only and not counted against quota', () => {
+    for (const t of TOOLS.filter((x) => COMPUTE_TOOLS.includes(x.name))) {
+      assert.match(t.description, /Paid plans only; not counted against the verification quota\.$/, t.name);
+    }
   });
 
   test('tool input/output types match the spec', () => {
@@ -161,6 +191,14 @@ describe('MCP tool descriptors', () => {
       get_verification: ['GetVerificationInput', 'StoredVerification'],
       list_projects: ['ListProjectsInput', 'ListProjectsResult'],
       get_project_latest: ['GetProjectLatestInput', 'GetProjectLatestResult'],
+      compute_pert: ['ComputePertInput', 'ComputePertResult'],
+      compute_critical_path: ['ComputeCriticalPathInput', 'ComputeCriticalPathResult'],
+      compute_evm: ['ComputeEvmInput', 'ComputeEvmResult'],
+      score_risks: ['ScoreRisksInput', 'ScoreRisksResult'],
+      estimate_rom: ['EstimateRomInput', 'EstimateRomResult'],
+      chance_of_date: ['ChanceOfDateInput', 'ChanceOfDateResult'],
+      explain_forecast: ['ExplainForecastInput', 'ExplainForecastResult'],
+      preview_whatif: ['PreviewWhatIfInput', 'PreviewWhatIfResult'],
     });
   });
 

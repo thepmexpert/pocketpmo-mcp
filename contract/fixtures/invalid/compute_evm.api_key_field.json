@@ -1,0 +1,22 @@
+{
+  "type": "ComputeEvmInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "additionalProperties"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "figures": {
+      "pv": 100000,
+      "ev": 90000,
+      "ac": 95000,
+      "bac": 400000
+    },
+    "eac_method": "cpi",
+    "currency": "USD",
+    "status_date": "2027-03-01",
+    "api_key": "secret"
+  }
+}

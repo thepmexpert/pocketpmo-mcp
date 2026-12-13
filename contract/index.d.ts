@@ -1,8 +1,8 @@
-// @pocketpmo/mcp-contract 1.3.0 — TypeScript view of schemas/mcp-contract.schema.json.
+// @pocketpmo/mcp-contract 1.4.0 — TypeScript view of schemas/mcp-contract.schema.json.
 // Hand-written; test/contract.types.test.js fails if a field name or its
 // optionality drifts from the JSON Schema. Keep string-literal unions on one line.
 
-export declare const CONTRACT_VERSION: "1.3.0";
+export declare const CONTRACT_VERSION: "1.4.0";
 
 /** Calendar date, YYYY-MM-DD, must exist. */
 export type IsoDate = string;
@@ -12,7 +12,7 @@ export type IsoDateTime = string;
 export type EstimationMode = "guided" | "assist" | "delegate";
 export type ConfidenceLevel = "high" | "medium" | "low";
 export type DistributionType = "pert" | "triangular" | "beta";
-export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest";
+export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest" | "compute_pert" | "compute_critical_path" | "compute_evm" | "score_risks" | "estimate_rom" | "chance_of_date" | "explain_forecast" | "preview_whatif";
 export type ChannelProvider = "slack" | "teams" | "web";
 export type ChangeScenarioKind = "add_work_package" | "defer_work_package" | "slip_dependency" | "shift_estimate" | "mitigate_risk";
 export type Attribution = "internal" | "client" | "vendor";
@@ -270,7 +270,10 @@ export interface Capabilities {
   /** null = unlimited. */
   verifications_remaining: number | null;
   supported_country_codes: string[];
+  /** The 1.3.0 verification and project-memory tools only; compute tools are listed under tool_groups.compute. */
   tools: ToolName[];
+  /** 1.4.0: per-group availability. */
+  tool_groups?: ToolGroups;
   /** Required when not entitled or verifications_remaining is 0. */
   upgrade_url?: string;
   web_app_base_url: string;
@@ -342,6 +345,314 @@ export interface GetProjectLatestResult {
   latest_bundle?: ProjectArtifactBundle;
   latest_result?: StoredVerification;
   v1_summary?: ProjectBaselineSummary;
+}
+
+// ---------------------------------------------------------------------------
+// Compute tools (1.4.0): stateless, paid plans only, not counted against quota
+// ---------------------------------------------------------------------------
+
+export interface ToolGroups {
+  compute?: ComputeToolGroup;
+}
+
+export interface ComputeToolGroup {
+  entitled: boolean;
+  /** Plain strings, so a newer server can add compute tools. */
+  tools: string[];
+}
+
+/** A task with a three-point estimate in working days. */
+export interface ComputeTask {
+  id: string;
+  name?: string;
+  estimate: ThreePointEstimate;
+  dependencies: string[];
+}
+
+/** A task with a single duration in working days. */
+export interface CpmTask {
+  id: string;
+  name?: string;
+  duration_days: number;
+  dependencies: string[];
+}
+
+export interface ComputePertInput {
+  organization_id: string;
+  tasks: ComputeTask[];
+  target_duration_days?: number;
+}
+
+export interface PertTaskStats {
+  id: string;
+  expected_days: number;
+  variance: number;
+  std_dev_days: number;
+  on_critical_path: boolean;
+}
+
+export interface ComputePertResult {
+  contract_version: string;
+  tasks: PertTaskStats[];
+  critical_path: string[];
+  expected_duration_days: number;
+  std_dev_days: number;
+  target_duration_days?: number;
+  /** Requires target_duration_days. */
+  completion_probability?: number;
+  assumes_independent_durations: true;
+}
+
+export interface ComputeCriticalPathInput {
+  organization_id: string;
+  tasks: CpmTask[];
+}
+
+export interface CpmTaskTimes {
+  id: string;
+  es: number;
+  ef: number;
+  ls: number;
+  lf: number;
+  total_float: number;
+}
+
+export interface ComputeCriticalPathResult {
+  contract_version: string;
+  tasks: CpmTaskTimes[];
+  critical_path: string[];
+  project_duration_days: number;
+}
+
+export interface EvmFigures {
+  pv: number;
+  ev: number;
+  ac: number;
+  bac?: number;
+}
+
+export interface EvmMilestone {
+  percentage: number;
+  cost: number;
+  /** 0 not started, 0.1 in progress, 1 complete. */
+  progress: 0 | 0.1 | 1;
+}
+
+export interface EvmMilestoneBasis {
+  bac: number;
+  start_date: IsoDate;
+  planned_finish_date: IsoDate;
+  in_progress_value_pct?: number;
+  milestones: EvmMilestone[];
+}
+
+/** Exactly one of figures or milestone_basis; status_date is required with milestone_basis. */
+export interface ComputeEvmInput {
+  organization_id: string;
+  figures?: EvmFigures;
+  milestone_basis?: EvmMilestoneBasis;
+  status_date?: IsoDate;
+  eac_method?: "cpi" | "cpi_spi" | "atypical";
+  currency?: string;
+}
+
+export interface EvmMetrics {
+  pv: number;
+  ev: number;
+  ac: number;
+  cv: number;
+  sv: number;
+  bac?: number;
+  cpi?: number;
+  spi?: number;
+  eac?: number;
+  etc?: number;
+  vac?: number;
+  tcpi?: number;
+}
+
+export interface EarnedSchedule {
+  planned_pct: number;
+  earned_pct: number;
+  spi_t?: number;
+  time_estimate_at_completion_days?: number;
+  projected_finish_date?: IsoDate;
+}
+
+export interface ComputeEvmResult {
+  contract_version: string;
+  eac_method: "cpi" | "cpi_spi" | "atypical";
+  metrics: EvmMetrics;
+  /** Metric name -> why it could not be computed. */
+  unavailable: Record<string, string>;
+  rag_status: "green" | "amber" | "red" | "not_forecast";
+  status_date?: IsoDate;
+  currency?: string;
+  earned_schedule?: EarnedSchedule;
+}
+
+export interface RiskToScore {
+  id: string;
+  title?: string;
+  probability: number;
+  impact: number;
+}
+
+export interface ScoreRisksInput {
+  organization_id: string;
+  risks: RiskToScore[];
+}
+
+export interface ScoredRisk {
+  id: string;
+  title?: string;
+  probability: number;
+  impact: number;
+  score: number;
+  level: "critical" | "high" | "medium" | "low";
+}
+
+export interface RiskLevelCounts {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+}
+
+export interface ScoreRisksResult {
+  contract_version: string;
+  risks: ScoredRisk[];
+  counts: RiskLevelCounts;
+}
+
+export interface RomAdjustments {
+  contingency_pct?: number;
+  complexity_multiplier?: number;
+  risk_buffer_pct?: number;
+  team_efficiency_pct?: number;
+  holiday_factor?: number;
+  availability_factor?: number;
+  methodology?: "Agile" | "Waterfall";
+  testing_pct?: number;
+  working_days_per_month?: number;
+}
+
+/** Give the two quantities other than solve_for, and omit solve_for's own field. */
+export interface EstimateRomInput {
+  organization_id: string;
+  solve_for: "effort" | "developers" | "months";
+  developers?: number;
+  months?: number;
+  effort_days?: number;
+  adjustments?: RomAdjustments;
+}
+
+export interface RomContingency {
+  developers: number;
+  months: number;
+}
+
+export interface EstimateRomResult {
+  contract_version: string;
+  solve_for: "effort" | "developers" | "months";
+  developers: number;
+  months: number;
+  effort_days: number;
+  with_contingency?: RomContingency;
+}
+
+export interface ChanceOfDateInput {
+  organization_id: string;
+  tasks: ComputeTask[];
+  calendar: ScheduleCalendarConfig;
+  date: IsoDate;
+  iterations?: number;
+  seed?: number;
+  status_date?: IsoDate;
+}
+
+export interface DecidingTask {
+  id: string;
+  name: string;
+  criticality: number;
+}
+
+export interface ForecastPercentiles {
+  p50: IsoDate;
+  p80: IsoDate;
+  p90: IsoDate;
+  p50_days: number;
+  p80_days: number;
+  p90_days: number;
+}
+
+export interface ChanceOfDateResult {
+  contract_version: string;
+  date: IsoDate;
+  chance: number;
+  /** Display percentage, floored at 5; null when the date has passed. */
+  chance_pct: number | null;
+  date_passed: boolean;
+  verdict: string;
+  forecast: ForecastPercentiles;
+  deciding_tasks: DecidingTask[];
+  seed: number;
+  iterations: number;
+  resolved_calendar: ResolvedCalendar;
+}
+
+export interface ExplainForecastInput {
+  organization_id: string;
+  tasks: ComputeTask[];
+  calendar: ScheduleCalendarConfig;
+  iterations?: number;
+  seed?: number;
+  status_date?: IsoDate;
+}
+
+export interface ForecastDriver {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface ExplainForecastResult {
+  contract_version: string;
+  forecast: ForecastPercentiles;
+  target_go_live_date?: IsoDate;
+  /** Requires target_go_live_date. */
+  target_chance?: number;
+  riskiest_tasks: ForecastDriver[];
+  schedule_drivers: ForecastDriver[];
+  critical_path_tasks: ForecastDriver[];
+  deciding_tasks: DecidingTask[];
+  dependency_assumption: string;
+  seed: number;
+  iterations: number;
+  resolved_calendar: ResolvedCalendar;
+}
+
+export interface PreviewWhatIfInput {
+  context: RequestContext;
+  baseline_verification_id: string;
+  mitigations: Mitigation[];
+}
+
+export interface WhatIfSide {
+  expected_duration_days: number;
+  expected_risk_days: number;
+  critical_path: string[];
+}
+
+export interface PreviewWhatIfResult {
+  contract_version: string;
+  baseline_verification_id: string;
+  method: "pert_expected_cpm";
+  baseline: WhatIfSide;
+  preview: WhatIfSide;
+  expected_duration_delta_days: number;
+  expected_risk_delta_days: number;
+  mitigations_applied: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -474,6 +785,14 @@ export interface ToolDescriptor {
   outputType: ContractTypeName;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
+  annotations: ToolAnnotations;
+}
+
+export interface ToolAnnotations {
+  readOnlyHint?: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint?: boolean;
 }
 
 export declare const SCHEMA: Readonly<Record<string, unknown>>;
@@ -485,6 +804,8 @@ export type DeepReadonly<T> = T extends (infer U)[] ? readonly DeepReadonly<U>[]
 
 export declare const TOOLS: readonly DeepReadonly<ToolDescriptor>[];
 export declare const TOOL_NAMES: readonly ToolName[];
+export declare const VERIFICATION_TOOLS: readonly ToolName[];
+export declare const COMPUTE_TOOLS: readonly ToolName[];
 
 export declare function validate(typeName: ContractTypeName, value: unknown): ValidationResult;
 export declare function schemaFor(typeName: ContractTypeName): Record<string, unknown>;

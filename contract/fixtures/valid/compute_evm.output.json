@@ -1,0 +1,25 @@
+{
+  "type": "ComputeEvmResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "eac_method": "cpi",
+    "metrics": {
+      "pv": 100000,
+      "ev": 90000,
+      "ac": 95000,
+      "cv": -5000,
+      "sv": -10000,
+      "bac": 400000,
+      "cpi": 0.9474,
+      "spi": 0.9,
+      "eac": 422222.2222,
+      "etc": 327222.2222,
+      "vac": -22222.2222,
+      "tcpi": 1.0164
+    },
+    "unavailable": {},
+    "rag_status": "amber",
+    "status_date": "2027-03-01",
+    "currency": "USD"
+  }
+}

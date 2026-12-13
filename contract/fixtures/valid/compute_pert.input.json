@@ -1,0 +1,56 @@
+{
+  "type": "ComputePertInput",
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "estimate": {
+          "optimistic": 2,
+          "most_likely": 3,
+          "pessimistic": 6
+        },
+        "dependencies": []
+      },
+      {
+        "id": "b",
+        "name": "Task B",
+        "estimate": {
+          "optimistic": 4,
+          "most_likely": 5,
+          "pessimistic": 9
+        },
+        "dependencies": [
+          "a"
+        ]
+      },
+      {
+        "id": "c",
+        "name": "Task C",
+        "estimate": {
+          "optimistic": 1,
+          "most_likely": 2,
+          "pessimistic": 3
+        },
+        "dependencies": [
+          "a"
+        ]
+      },
+      {
+        "id": "d",
+        "name": "Task D",
+        "estimate": {
+          "optimistic": 2,
+          "most_likely": 4,
+          "pessimistic": 8
+        },
+        "dependencies": [
+          "b",
+          "c"
+        ]
+      }
+    ],
+    "target_duration_days": 15
+  }
+}

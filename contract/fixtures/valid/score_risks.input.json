@@ -1,0 +1,19 @@
+{
+  "type": "ScoreRisksInput",
+  "value": {
+    "organization_id": "org_acme",
+    "risks": [
+      {
+        "id": "r-1",
+        "title": "Vendor slips",
+        "probability": 4,
+        "impact": 5
+      },
+      {
+        "id": "r-2",
+        "probability": 2,
+        "impact": 3
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "type": "ComputePertInput",
+  "expect": [
+    {
+      "path": "/tasks/0/dependencies/0",
+      "rule": "unknown_reference"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "estimate": {
+          "optimistic": 1,
+          "most_likely": 2,
+          "pessimistic": 3
+        },
+        "dependencies": [
+          "zz"
+        ]
+      }
+    ]
+  }
+}

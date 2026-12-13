@@ -1,4 +1,4 @@
-# @pocketpmo/mcp-contract 1.3.0
+# @pocketpmo/mcp-contract 1.4.0
 
 The shared MCP contract between **Agent Waffle** (`waffle-os`, MCP client) and
 **PocketPMO** (verification server). Both sides build against this folder;
@@ -29,6 +29,19 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `get_verification` | `GetVerificationInput` | `StoredVerification` |
 | `list_projects` | `ListProjectsInput` | `ListProjectsResult` |
 | `get_project_latest` | `GetProjectLatestInput` | `GetProjectLatestResult` |
+| `compute_pert` *(1.4.0)* | `ComputePertInput` | `ComputePertResult` |
+| `compute_critical_path` *(1.4.0)* | `ComputeCriticalPathInput` | `ComputeCriticalPathResult` |
+| `compute_evm` *(1.4.0)* | `ComputeEvmInput` | `ComputeEvmResult` |
+| `score_risks` *(1.4.0)* | `ScoreRisksInput` | `ScoreRisksResult` |
+| `estimate_rom` *(1.4.0)* | `EstimateRomInput` | `EstimateRomResult` |
+| `chance_of_date` *(1.4.0)* | `ChanceOfDateInput` | `ChanceOfDateResult` |
+| `explain_forecast` *(1.4.0)* | `ExplainForecastInput` | `ExplainForecastResult` |
+| `preview_whatif` *(1.4.0)* | `PreviewWhatIfInput` | `PreviewWhatIfResult` |
+
+Tools come in two groups (`VERIFICATION_TOOLS`, `COMPUTE_TOOLS` in
+`tools.js`). Every descriptor carries MCP `annotations`: only
+`verify_project` and `reverify_with_mitigations` write, every tool is
+idempotent, and none reaches an open world.
 
 Inputs are closed (`additionalProperties: false`, so typos and stray fields
 are rejected). Results and their result-only objects (`VerificationResult`,
@@ -108,6 +121,30 @@ messages are fixed catalog strings. `makeContractError` copies only the
 fields its `*ErrorData` type declares; build `-32602` with
 `invalidParamsError(validate(...))` so issue messages are validator text. API keys travel in the connection
 config, never in payloads (an unknown `api_key` field is rejected).
+
+## Changes in 1.4.0 (additive minor release)
+
+1. **Compute tools:** eight stateless calculations on submitted data
+   (`compute_pert`, `compute_critical_path`, `compute_evm`, `score_risks`,
+   `estimate_rom`, `chance_of_date`, `explain_forecast`, `preview_whatif`).
+   They run PocketPMO's own calculators, store nothing, are for **paid plans
+   only** (`-32005 NOT_ENTITLED` with `upgrade_url` otherwise) and never count
+   against the verification quota. Task lists must have unique ids and
+   dependencies that name tasks in the same list (`unique_id`,
+   `unknown_reference`); a dependency cycle is `-32003 INVALID_NETWORK_DAG`.
+   `preview_whatif` takes a `RequestContext` like `reverify_with_mitigations`,
+   because it reads the stored baseline.
+2. **`Capabilities.tool_groups` (optional):** `tool_groups.compute` says
+   whether the organization may call compute tools and which ones the server
+   offers. `Capabilities.tools` keeps listing only the 1.3.0 tools, so a 1.3.0
+   client, which rejects unknown `ToolName` values, still accepts a 1.4.0
+   server's capabilities. When `tool_groups.compute.entitled` is `false`,
+   `upgrade_url` is required.
+3. **Tool annotations** on every descriptor (see above).
+
+**Compatibility:** every 1.3.0 payload is valid in 1.4.0, and a 1.4.0 server
+sends nothing a 1.3.0 client rejects. Only clients that call the new tools
+need the 1.4.0 validator.
 
 ## Changes in 1.3.0 (additive minor release)
 

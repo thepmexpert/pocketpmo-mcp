@@ -1,0 +1,19 @@
+{
+  "type": "ComputeCriticalPathInput",
+  "expect": [
+    {
+      "path": "/tasks/0/duration_days",
+      "rule": "minimum"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": [
+      {
+        "id": "a",
+        "duration_days": -1,
+        "dependencies": []
+      }
+    ]
+  }
+}

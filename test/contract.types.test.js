@@ -57,7 +57,7 @@ const sameType = (ts, expected) => ts === expected || (unions[ts] && literalUnio
 
 describe('index.d.ts matches the JSON Schema', () => {
   // Interfaces that type the JS helpers rather than wire payloads.
-  const HELPER_INTERFACES = ['ContractErrorDataBase', 'ContractRpcError', 'ErrorCatalogEntry', 'RetryPolicy', 'ToolDescriptor', 'ValidationResult'];
+  const HELPER_INTERFACES = ['ContractErrorDataBase', 'ContractRpcError', 'ErrorCatalogEntry', 'RetryPolicy', 'ToolAnnotations', 'ToolDescriptor', 'ValidationResult'];
 
   test('every object def has an interface, and every other interface is a known helper', () => {
     assert.ok(Object.keys(interfaces).length > 20, 'interface parser found nothing');

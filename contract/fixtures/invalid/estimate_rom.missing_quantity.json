@@ -1,0 +1,14 @@
+{
+  "type": "EstimateRomInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "solve_for": "developers",
+    "months": 4
+  }
+}

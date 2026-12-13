@@ -22,4 +22,4 @@ export {
   invalidParamsError,
   retryDecision,
 } from './errors.js';
-export { TOOLS, TOOL_NAMES, schemaFor } from './tools.js';
+export { TOOLS, TOOL_NAMES, VERIFICATION_TOOLS, COMPUTE_TOOLS, schemaFor } from './tools.js';

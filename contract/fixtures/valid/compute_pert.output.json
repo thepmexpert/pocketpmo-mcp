@@ -1,0 +1,46 @@
+{
+  "type": "ComputePertResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "tasks": [
+      {
+        "id": "a",
+        "expected_days": 3.33,
+        "variance": 0.44,
+        "std_dev_days": 0.67,
+        "on_critical_path": true
+      },
+      {
+        "id": "b",
+        "expected_days": 5.5,
+        "variance": 0.69,
+        "std_dev_days": 0.83,
+        "on_critical_path": true
+      },
+      {
+        "id": "c",
+        "expected_days": 2,
+        "variance": 0.11,
+        "std_dev_days": 0.33,
+        "on_critical_path": false
+      },
+      {
+        "id": "d",
+        "expected_days": 4.33,
+        "variance": 1,
+        "std_dev_days": 1,
+        "on_critical_path": true
+      }
+    ],
+    "critical_path": [
+      "a",
+      "b",
+      "d"
+    ],
+    "expected_duration_days": 13.16,
+    "std_dev_days": 1.46,
+    "target_duration_days": 15,
+    "completion_probability": 0.8962,
+    "assumes_independent_durations": true
+  }
+}

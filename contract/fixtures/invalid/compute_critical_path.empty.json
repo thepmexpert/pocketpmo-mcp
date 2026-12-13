@@ -1,0 +1,13 @@
+{
+  "type": "ComputeCriticalPathInput",
+  "expect": [
+    {
+      "path": "/tasks",
+      "rule": "minItems"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": []
+  }
+}

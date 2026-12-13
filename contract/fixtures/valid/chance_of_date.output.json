@@ -1,0 +1,44 @@
+{
+  "type": "ChanceOfDateResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "date": "2027-01-26",
+    "chance": 0.8105,
+    "chance_pct": 81,
+    "date_passed": false,
+    "verdict": "Comfortable — most simulated outcomes land by this date.",
+    "forecast": {
+      "p50": "2027-01-22",
+      "p80": "2027-01-26",
+      "p90": "2027-01-28",
+      "p50_days": 14,
+      "p80_days": 16,
+      "p90_days": 18
+    },
+    "deciding_tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "criticality": 1
+      },
+      {
+        "id": "d",
+        "name": "Task D",
+        "criticality": 1
+      }
+    ],
+    "seed": 42,
+    "iterations": 2000,
+    "resolved_calendar": {
+      "country_code": "US",
+      "source": "country",
+      "weekend_days": [
+        6,
+        7
+      ],
+      "holiday_count": 1,
+      "custom_non_working_day_count": 0,
+      "holidays_available": true
+    }
+  }
+}

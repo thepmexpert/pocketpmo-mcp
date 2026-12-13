@@ -1,0 +1,24 @@
+{
+  "type": "ScoreRisksInput",
+  "expect": [
+    {
+      "path": "/risks/1/id",
+      "rule": "unique_id"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "risks": [
+      {
+        "id": "r-1",
+        "probability": 1,
+        "impact": 1
+      },
+      {
+        "id": "r-1",
+        "probability": 2,
+        "impact": 2
+      }
+    ]
+  }
+}

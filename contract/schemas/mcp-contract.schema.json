@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.3.0/mcp-contract.schema.json",
+  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.4.0/mcp-contract.schema.json",
   "title": "PocketPMO x Agent Waffle shared MCP contract",
-  "x-contract-version": "1.3.0",
+  "x-contract-version": "1.4.0",
   "$comment": "Source of truth for @pocketpmo/mcp-contract. Inputs are closed (additionalProperties: false); results are open so older clients tolerate newer servers.",
   "$defs": {
     "ContractVersion": {
@@ -66,7 +66,15 @@
         "reverify_with_mitigations",
         "get_verification",
         "list_projects",
-        "get_project_latest"
+        "get_project_latest",
+        "compute_pert",
+        "compute_critical_path",
+        "compute_evm",
+        "score_risks",
+        "estimate_rom",
+        "chance_of_date",
+        "explain_forecast",
+        "preview_whatif"
       ]
     },
     "ChannelProvider": {
@@ -1536,7 +1544,8 @@
           "items": {
             "$ref": "#/$defs/ToolName"
           },
-          "uniqueItems": true
+          "uniqueItems": true,
+          "description": "Verification and project-memory tools (the 1.3.0 set). Servers list compute tools only under tool_groups.compute, so a 1.3.0 client that rejects unknown ToolName values keeps validating this result."
         },
         "upgrade_url": {
           "$ref": "#/$defs/HttpsUrl"
@@ -1556,6 +1565,9 @@
           ],
           "minimum": 0,
           "description": "Max active governed projects for this plan; null = unlimited."
+        },
+        "tool_groups": {
+          "$ref": "#/$defs/ToolGroups"
         }
       },
       "required": [
@@ -1570,7 +1582,8 @@
       ],
       "additionalProperties": true,
       "x-semantics": [
-        "upgrade_url required when not entitled or verifications_remaining is 0"
+        "upgrade_url required when not entitled or verifications_remaining is 0",
+        "upgrade_url required when tool_groups.compute.entitled is false"
       ]
     },
     "VerifyProjectInput": {
@@ -2153,6 +2166,1393 @@
         "retryable",
         "contract_version",
         "issues"
+      ],
+      "additionalProperties": true
+    },
+    "ToolGroups": {
+      "type": "object",
+      "description": "Per-group availability (1.4.0). Open: later minors add groups.",
+      "properties": {
+        "compute": {
+          "$ref": "#/$defs/ComputeToolGroup"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ComputeToolGroup": {
+      "type": "object",
+      "description": "Stateless PocketPMO calculations on submitted data. Paid plans only; never counted against the verification quota.",
+      "properties": {
+        "entitled": {
+          "type": "boolean"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$(?!\\n)"
+          },
+          "maxItems": 100,
+          "uniqueItems": true,
+          "description": "Compute tool names this server offers (plain strings, so newer servers can add tools)."
+        }
+      },
+      "required": [
+        "entitled",
+        "tools"
+      ],
+      "additionalProperties": true
+    },
+    "ComputeTask": {
+      "type": "object",
+      "description": "A task with a three-point estimate in working days.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "estimate": {
+          "$ref": "#/$defs/ThreePointEstimate"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000,
+          "uniqueItems": true,
+          "description": "Predecessor task ids (finish-to-start)."
+        }
+      },
+      "required": [
+        "id",
+        "estimate",
+        "dependencies"
+      ],
+      "additionalProperties": false
+    },
+    "CpmTask": {
+      "type": "object",
+      "description": "A task with a single duration.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "duration_days": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Working days."
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000,
+          "uniqueItems": true,
+          "description": "Predecessor task ids (finish-to-start)."
+        }
+      },
+      "required": [
+        "id",
+        "duration_days",
+        "dependencies"
+      ],
+      "additionalProperties": false
+    },
+    "ComputePertInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComputeTask"
+          },
+          "minItems": 1,
+          "maxItems": 5000,
+          "x-semantics": [
+            "ids unique",
+            "dependencies name tasks in this list"
+          ]
+        },
+        "target_duration_days": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Optional target in working days for the completion probability."
+        }
+      },
+      "required": [
+        "organization_id",
+        "tasks"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "task ids unique; dependencies refer to tasks in the list"
+      ]
+    },
+    "PertTaskStats": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "expected_days": {
+          "type": "number"
+        },
+        "variance": {
+          "type": "number",
+          "minimum": 0
+        },
+        "std_dev_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "on_critical_path": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "expected_days",
+        "variance",
+        "std_dev_days",
+        "on_critical_path"
+      ],
+      "additionalProperties": true
+    },
+    "ComputePertResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PertTaskStats"
+          },
+          "maxItems": 5000
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "expected_duration_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Length of the critical path on expected durations."
+        },
+        "std_dev_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Square root of the summed variance along the critical path."
+        },
+        "target_duration_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "completion_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "assumes_independent_durations": {
+          "const": true
+        }
+      },
+      "required": [
+        "contract_version",
+        "tasks",
+        "critical_path",
+        "expected_duration_days",
+        "std_dev_days",
+        "assumes_independent_durations"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "completion_probability requires target_duration_days"
+      ]
+    },
+    "ComputeCriticalPathInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CpmTask"
+          },
+          "minItems": 1,
+          "maxItems": 5000,
+          "x-semantics": [
+            "ids unique",
+            "dependencies name tasks in this list"
+          ]
+        }
+      },
+      "required": [
+        "organization_id",
+        "tasks"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "task ids unique; dependencies refer to tasks in the list"
+      ]
+    },
+    "CpmTaskTimes": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "es": {
+          "type": "number"
+        },
+        "ef": {
+          "type": "number"
+        },
+        "ls": {
+          "type": "number"
+        },
+        "lf": {
+          "type": "number"
+        },
+        "total_float": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "es",
+        "ef",
+        "ls",
+        "lf",
+        "total_float"
+      ],
+      "additionalProperties": true
+    },
+    "ComputeCriticalPathResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CpmTaskTimes"
+          },
+          "maxItems": 5000
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        },
+        "project_duration_days": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "tasks",
+        "critical_path",
+        "project_duration_days"
+      ],
+      "additionalProperties": true
+    },
+    "EvmFigures": {
+      "type": "object",
+      "description": "Earned-value figures already known.",
+      "properties": {
+        "pv": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        },
+        "ev": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        },
+        "ac": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        },
+        "bac": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        }
+      },
+      "required": [
+        "pv",
+        "ev",
+        "ac"
+      ],
+      "additionalProperties": false
+    },
+    "EvmMilestone": {
+      "type": "object",
+      "properties": {
+        "percentage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of BAC this milestone carries."
+        },
+        "cost": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        },
+        "progress": {
+          "type": "number",
+          "enum": [
+            0,
+            0.1,
+            1
+          ],
+          "description": "0 not started, 0.1 in progress, 1 complete (the app's sentinels)."
+        }
+      },
+      "required": [
+        "percentage",
+        "cost",
+        "progress"
+      ],
+      "additionalProperties": false
+    },
+    "EvmMilestoneBasis": {
+      "type": "object",
+      "description": "Milestone-weighted EVM, as the PocketPMO EVM tracker computes it.",
+      "properties": {
+        "bac": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000000.0
+        },
+        "start_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "planned_finish_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "in_progress_value_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Share of an in-progress milestone recognised as earned. Defaults to 50."
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvmMilestone"
+          },
+          "minItems": 1,
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "bac",
+        "start_date",
+        "planned_finish_date",
+        "milestones"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "planned_finish_date >= start_date"
+      ]
+    },
+    "ComputeEvmInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "figures": {
+          "$ref": "#/$defs/EvmFigures"
+        },
+        "milestone_basis": {
+          "$ref": "#/$defs/EvmMilestoneBasis"
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "eac_method": {
+          "type": "string",
+          "enum": [
+            "cpi",
+            "cpi_spi",
+            "atypical"
+          ],
+          "description": "Defaults to \"cpi\"."
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$(?!\\n)"
+        }
+      },
+      "required": [
+        "organization_id"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "exactly one of figures or milestone_basis",
+        "status_date required with milestone_basis"
+      ]
+    },
+    "EvmMetrics": {
+      "type": "object",
+      "properties": {
+        "pv": {
+          "type": "number"
+        },
+        "ev": {
+          "type": "number"
+        },
+        "ac": {
+          "type": "number"
+        },
+        "cv": {
+          "type": "number"
+        },
+        "sv": {
+          "type": "number"
+        },
+        "bac": {
+          "type": "number"
+        },
+        "cpi": {
+          "type": "number"
+        },
+        "spi": {
+          "type": "number"
+        },
+        "eac": {
+          "type": "number"
+        },
+        "etc": {
+          "type": "number"
+        },
+        "vac": {
+          "type": "number"
+        },
+        "tcpi": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "pv",
+        "ev",
+        "ac",
+        "cv",
+        "sv"
+      ],
+      "additionalProperties": true
+    },
+    "EarnedSchedule": {
+      "type": "object",
+      "properties": {
+        "planned_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "earned_pct": {
+          "type": "number",
+          "minimum": 0
+        },
+        "spi_t": {
+          "type": "number",
+          "minimum": 0
+        },
+        "time_estimate_at_completion_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "projected_finish_date": {
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "planned_pct",
+        "earned_pct"
+      ],
+      "additionalProperties": true
+    },
+    "ComputeEvmResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "eac_method": {
+          "type": "string",
+          "enum": [
+            "cpi",
+            "cpi_spi",
+            "atypical"
+          ]
+        },
+        "metrics": {
+          "$ref": "#/$defs/EvmMetrics"
+        },
+        "unavailable": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": "Metric name -> why it could not be computed."
+        },
+        "rag_status": {
+          "type": "string",
+          "enum": [
+            "green",
+            "amber",
+            "red",
+            "not_forecast"
+          ]
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$(?!\\n)"
+        },
+        "earned_schedule": {
+          "$ref": "#/$defs/EarnedSchedule"
+        }
+      },
+      "required": [
+        "contract_version",
+        "eac_method",
+        "metrics",
+        "unavailable",
+        "rag_status"
+      ],
+      "additionalProperties": true
+    },
+    "RiskToScore": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "probability": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "impact": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "id",
+        "probability",
+        "impact"
+      ],
+      "additionalProperties": false
+    },
+    "ScoreRisksInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RiskToScore"
+          },
+          "minItems": 1,
+          "maxItems": 1000
+        }
+      },
+      "required": [
+        "organization_id",
+        "risks"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "risk ids unique"
+      ]
+    },
+    "ScoredRisk": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "probability": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "impact": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "probability",
+        "impact",
+        "score",
+        "level"
+      ],
+      "additionalProperties": true
+    },
+    "RiskLevelCounts": {
+      "type": "object",
+      "properties": {
+        "critical": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "medium": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "critical",
+        "high",
+        "medium",
+        "low"
+      ],
+      "additionalProperties": true
+    },
+    "ScoreRisksResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScoredRisk"
+          },
+          "maxItems": 1000,
+          "description": "Highest score first; ties keep input order."
+        },
+        "counts": {
+          "$ref": "#/$defs/RiskLevelCounts"
+        }
+      },
+      "required": [
+        "contract_version",
+        "risks",
+        "counts"
+      ],
+      "additionalProperties": true
+    },
+    "RomAdjustments": {
+      "type": "object",
+      "description": "The ROM estimator's advanced factors. Omitted fields take the app's defaults.",
+      "properties": {
+        "contingency_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "complexity_multiplier": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 10
+        },
+        "risk_buffer_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "team_efficiency_pct": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "holiday_factor": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
+        "availability_factor": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1
+        },
+        "methodology": {
+          "type": "string",
+          "enum": [
+            "Agile",
+            "Waterfall"
+          ]
+        },
+        "testing_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "working_days_per_month": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 31
+        }
+      },
+      "additionalProperties": false
+    },
+    "EstimateRomInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "solve_for": {
+          "type": "string",
+          "enum": [
+            "effort",
+            "developers",
+            "months"
+          ]
+        },
+        "developers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "months": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 1200
+        },
+        "effort_days": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 1000000000.0,
+          "description": "Person-days."
+        },
+        "adjustments": {
+          "$ref": "#/$defs/RomAdjustments"
+        }
+      },
+      "required": [
+        "organization_id",
+        "solve_for"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "the two quantities other than solve_for are required; solve_for itself must be omitted"
+      ]
+    },
+    "EstimateRomResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "solve_for": {
+          "type": "string",
+          "enum": [
+            "effort",
+            "developers",
+            "months"
+          ]
+        },
+        "developers": {
+          "type": "number",
+          "minimum": 0
+        },
+        "months": {
+          "type": "number",
+          "minimum": 0
+        },
+        "effort_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "with_contingency": {
+          "$ref": "#/$defs/RomContingency"
+        }
+      },
+      "required": [
+        "contract_version",
+        "solve_for",
+        "developers",
+        "months",
+        "effort_days"
+      ],
+      "additionalProperties": true
+    },
+    "RomContingency": {
+      "type": "object",
+      "properties": {
+        "developers": {
+          "type": "number",
+          "minimum": 0
+        },
+        "months": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "developers",
+        "months"
+      ],
+      "additionalProperties": true
+    },
+    "ChanceOfDateInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComputeTask"
+          },
+          "minItems": 1,
+          "maxItems": 5000,
+          "x-semantics": [
+            "ids unique",
+            "dependencies name tasks in this list"
+          ]
+        },
+        "calendar": {
+          "$ref": "#/$defs/ScheduleCalendarConfig"
+        },
+        "date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 50000,
+          "description": "Defaults to 5000."
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+        }
+      },
+      "required": [
+        "organization_id",
+        "tasks",
+        "calendar",
+        "date"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "task ids unique; dependencies refer to tasks in the list"
+      ]
+    },
+    "DecidingTask": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "criticality": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "criticality"
+      ],
+      "additionalProperties": true
+    },
+    "ForecastPercentiles": {
+      "type": "object",
+      "properties": {
+        "p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p80": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "p50_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p80_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p90_days": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "p50",
+        "p80",
+        "p90",
+        "p50_days",
+        "p80_days",
+        "p90_days"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "p50 <= p80 <= p90"
+      ]
+    },
+    "ChanceOfDateResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "chance_pct": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Display percentage (floored at 5); null when the date has passed."
+        },
+        "date_passed": {
+          "type": "boolean"
+        },
+        "verdict": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "forecast": {
+          "$ref": "#/$defs/ForecastPercentiles"
+        },
+        "deciding_tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecidingTask"
+          },
+          "maxItems": 10
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        }
+      },
+      "required": [
+        "contract_version",
+        "date",
+        "chance",
+        "chance_pct",
+        "date_passed",
+        "verdict",
+        "forecast",
+        "deciding_tasks",
+        "seed",
+        "iterations",
+        "resolved_calendar"
+      ],
+      "additionalProperties": true
+    },
+    "ExplainForecastInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComputeTask"
+          },
+          "minItems": 1,
+          "maxItems": 5000,
+          "x-semantics": [
+            "ids unique",
+            "dependencies name tasks in this list"
+          ]
+        },
+        "calendar": {
+          "$ref": "#/$defs/ScheduleCalendarConfig"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 50000,
+          "description": "Defaults to 5000."
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+        }
+      },
+      "required": [
+        "organization_id",
+        "tasks",
+        "calendar"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "task ids unique; dependencies refer to tasks in the list"
+      ]
+    },
+    "ForecastDriver": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description"
+      ],
+      "additionalProperties": true
+    },
+    "ExplainForecastResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "forecast": {
+          "$ref": "#/$defs/ForecastPercentiles"
+        },
+        "target_go_live_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "target_chance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "riskiest_tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForecastDriver"
+          },
+          "maxItems": 10,
+          "description": "Widest best-to-worst range first."
+        },
+        "schedule_drivers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForecastDriver"
+          },
+          "maxItems": 10,
+          "description": "Spread weighted by how often the task is critical."
+        },
+        "critical_path_tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ForecastDriver"
+          },
+          "maxItems": 10
+        },
+        "deciding_tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecidingTask"
+          },
+          "maxItems": 10
+        },
+        "dependency_assumption": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "seed": {
+          "$ref": "#/$defs/Seed"
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resolved_calendar": {
+          "$ref": "#/$defs/ResolvedCalendar"
+        }
+      },
+      "required": [
+        "contract_version",
+        "forecast",
+        "riskiest_tasks",
+        "schedule_drivers",
+        "critical_path_tasks",
+        "deciding_tasks",
+        "dependency_assumption",
+        "seed",
+        "iterations",
+        "resolved_calendar"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "target_chance requires target_go_live_date"
+      ]
+    },
+    "PreviewWhatIfInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/RequestContext"
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "The stored verification whose bundle the mitigations apply to."
+        },
+        "mitigations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Mitigation"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      },
+      "required": [
+        "context",
+        "baseline_verification_id",
+        "mitigations"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "mitigation ids unique"
+      ]
+    },
+    "WhatIfSide": {
+      "type": "object",
+      "properties": {
+        "expected_duration_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Critical path on PERT expected durations."
+        },
+        "expected_risk_days": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Sum of probability x impact_days over open RAID risks."
+        },
+        "critical_path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+          },
+          "maxItems": 5000
+        }
+      },
+      "required": [
+        "expected_duration_days",
+        "expected_risk_days",
+        "critical_path"
+      ],
+      "additionalProperties": true
+    },
+    "PreviewWhatIfResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "baseline_verification_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "method": {
+          "const": "pert_expected_cpm"
+        },
+        "baseline": {
+          "$ref": "#/$defs/WhatIfSide"
+        },
+        "preview": {
+          "$ref": "#/$defs/WhatIfSide"
+        },
+        "expected_duration_delta_days": {
+          "type": "number"
+        },
+        "expected_risk_delta_days": {
+          "type": "number"
+        },
+        "mitigations_applied": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "contract_version",
+        "baseline_verification_id",
+        "method",
+        "baseline",
+        "preview",
+        "expected_duration_delta_days",
+        "expected_risk_delta_days",
+        "mitigations_applied"
       ],
       "additionalProperties": true
     }
