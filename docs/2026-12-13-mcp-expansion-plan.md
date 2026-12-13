@@ -1,6 +1,6 @@
 # PocketPMO MCP expansion plan
 
-Status: proposal · 2026-12-13
+Status: proposal, revised with owner decisions (§6) · 2026-12-13
 Scope: `pocketpmo-mcp` (contract + stdio server), `cloudpocketpmo`
 (`src/server/mcp`, hosted at `mcp.pocketpmo.com`), `waffle-os`
 (`src/waffle_os/pocketpmo`, `tools/metrics.py`, `skills/project`).
@@ -42,7 +42,7 @@ through delivery.
 | `utils/romCalculator.computeROM` | Rough-order-of-magnitude estimate | `business-case-review`, `project-charter-draft` |
 | `utils/forecastSentence.chanceOfDueDate`, `probeCommittedDate`, `selectDecidingTasks`, `buildForecastSentence` | "X% chance of hitting date D; these tasks decide it" | `status-update-draft`, Slack answers to "will we make it?" |
 | `utils/forecastDrivers.computeForecastDrivers` | Variance drivers and stakeholder notes | `project-health-review`, `exception-report` |
-| `utils/cpmWhatIfMitigations.buildLocalWhatIfBundle` | Free, local what-if on CPM/PERT | `scope-tradeoff-watch`, `change-request-assessment` (today only the billable `reverify` exists) |
+| `utils/cpmWhatIfMitigations.buildLocalWhatIfBundle` | Local what-if (no quota used) on CPM/PERT | `scope-tradeoff-watch`, `change-request-assessment` (today only the billable `reverify` exists) |
 | `utils/calibrationNudges.evaluateCalibrationNudges` | Bias, commitment-risk and precision nudges | `lessons-learned`, coaching in Pulse |
 | `utils/forecastDrift`, `driftComparison` | Forecast drift copy and per-item drift | `exception-report`, Pulse digests |
 | `utils/ragStatusUtils.computeRagStatus` | RAG status and whether a notification is warranted | `project-health-review`, `stage-gate-review` |
@@ -64,46 +64,57 @@ project after verification.
 
 ## 2. Principles
 
-1. **One engine.** Extract the calculators into a shared package that the
-   app, the stdio server and the hosted server all import. Retire Waffle's
-   Python copies.
-2. **Compute is free; persistence is billed.** Stateless calculations on
-   inline data don't count against verification quota. Only
-   `verify_project` and committed `reverify` charge.
-3. **Additive contract.** Ship everything as `@pocketpmo/mcp-contract` 1.4.x
+1. **One engine, no copies.** PocketPMO's maths lives only in
+   `cloudpocketpmo/src/utils`. The hosted server is in the same repo and
+   imports those modules directly. The stdio server's port in
+   `lib/calculators.js` is retired (see §6.3).
+2. **PocketPMO compute is for paying plans only.** Every new tool is gated
+   by entitlement and returns `-32005 NOT_ENTITLED` with an `upgrade_url`
+   otherwise. Calculations don't count against verification quota; only
+   `verify_project` and committed `reverify` do.
+3. **Waffle works without PocketPMO.** Waffle keeps a small local tier of
+   its own (see Phase B-W). It is **not** a copy of PocketPMO: it uses only
+   public textbook formulas (single-point CPM, basic EVM ratios), never
+   PocketPMO's probabilistic engine. Its results are labelled as Waffle
+   estimates, and the upgrade path is shown where PocketPMO would add value.
+4. **Additive contract.** Ship everything as `@pocketpmo/mcp-contract` 1.4.x
    minors with closed inputs, open results, golden fixtures and the existing
    error and retry catalog. Older Waffle builds keep working.
-4. **Discoverable.** `get_capabilities` lists which tool groups the org can
+5. **Discoverable.** `get_capabilities` lists which tool groups the org can
    use, so Waffle can degrade per tool group rather than all at once.
-5. **Keep the existing guarantees.** Deterministic seeds, fail-soft
+6. **Keep the existing guarantees.** Deterministic seeds, fail-soft
    `issues[]`, no submitted values in errors, and idempotency keys on every
    write.
 
 ## 3. Phases
 
-### Phase A: one engine and parity (foundation, no new tools)
+### Phase A: one engine, imported in place (foundation, no new tools)
 
-- A1. Create `packages/calc` (published as `@pocketpmo/calc`) in the
-  `pocketpmo-mcp` repo, holding the ported `pert`, `cpm` (with dependency
-  types), `monteCarlo`, `evm`, `risk`, `calibration`, `rom`,
-  `forecastSentence` and `forecastDrivers` modules. Point
-  `pocketpmo-mcp/lib/calculators.js` at it.
-- A2. Vendor it into `cloudpocketpmo` the way `vendor/mcp-contract` is
-  vendored. Make the app's `utils/*` re-export from it, or add a parity test
-  if the app must keep its copies.
-- A3. Add a cross-implementation parity suite: golden inputs and outputs in
-  `contract/fixtures/compute/`, run by the app's vitest, the stdio `node:test`
-  and the hosted tests. Include `engine/simulate.js` and either merge it into
-  `calc.monteCarlo` or document and test the difference (RAID-risk
-  injection).
+- A1. Make the calculators the server needs importable in the edge build
+  without UI code. Most are already pure (`pertCalculator`, `cpmCalculator`,
+  `romCalculator`, `forecastSentence`, `forecastDrivers`,
+  `calibrationMetrics`, `progressNarrative`). Split out the few with UI or
+  service imports: `ragStatusUtils` (imports `ApperIcon`),
+  `evmCalculator` and `monteCarloEngine` (`errorLoggingService`, which
+  becomes an injected logger), and `cpmWhatIfMitigations`
+  (`wbsUtilityService`).
+- A2. Add an ESLint boundary: `src/server/mcp/**` may import
+  `src/utils/<pure list>` but nothing under `components`, `services` or
+  `pages`.
+- A3. Decide on `engine/simulate.js`: either fold its RAID-risk injection
+  into `monteCarloEngine` so there is one Monte Carlo engine, or keep it as
+  the verification engine and add a golden-fixture test that pins how and
+  why it differs from the app's engine.
 - A4. Add tool annotations (`readOnlyHint`, `idempotentHint`,
-  `openWorldHint: false`) and an `outputSchema` to every stdio tool.
+  `openWorldHint: false`) and an `outputSchema` to every tool.
 
-Exit: one source of truth, and a CI failure whenever any surface drifts.
+Exit: the hosted server answers using the app's own code, and nothing
+duplicates it.
 
 ### Phase B: stateless compute on the hosted server (contract 1.4.0)
 
-New tools. They're free and non-persisting. Each accepts **inline** data (a
+New tools, available only to entitled (paying) orgs. They don't persist
+anything and don't use verification quota. Each accepts **inline** data (a
 `ProjectArtifactBundle`, or a smaller `ActivitySet`) **or** a
 `project_id` + `verification_id` reference to a stored bundle:
 
@@ -116,17 +127,32 @@ New tools. They're free and non-persisting. Each accepts **inline** data (a
 | `estimate_rom` | `computeROM` | `business-case-review` |
 | `chance_of_date` | `chanceOfDueDate`, `probeCommittedDate`, `selectDecidingTasks` | "Will we hit 1 March?" in Slack |
 | `explain_forecast` | `computeForecastDrivers`, `buildForecastSentence` | Plain-language forecast cards |
-| `preview_whatif` | `buildLocalWhatIfBundle` (PERT/CPM, no MC persistence) | A free "try it" before the billable Re-verify |
+| `preview_whatif` | `buildLocalWhatIfBundle` (PERT/CPM, no MC persistence) | A quota-free "try it" before Re-verify, which counts against quota |
 | `validate_plan` | `validateTaskPlan`, `analyzeSchedule` | Pre-flight for project build (cycles, bad ranges) |
 | `scale_template_wbs` | `scaleTemplateWBS` | `wbs-planner` |
 
 Waffle changes:
 - B-W1. Extend `TOOLS` in `pocketpmo/client.py` and make the vendored
   validator sync with `scripts/sync_pocketpmo_contract.py`.
-- B-W2. Route `evm_metrics` and `critical_path` in `tools/builtin.py` to
-  PocketPMO when it's configured. Keep `metrics.py` only as the offline
-  fallback, and label its results "estimated locally".
-- B-W3. Add `preview_whatif` to the Add Mitigation flow so users see a free
+- B-W2. Route `evm_metrics` and `critical_path` in `tools/builtin.py` by
+  capability. When `get_capabilities` says the org is entitled to
+  `compute`, call PocketPMO. Otherwise, or while PocketPMO is unreachable,
+  use `metrics.py`.
+- B-W2a. Define the local tier explicitly and keep it small. It covers
+  `metrics.py` (EVM ratios, deterministic CPM) and the existing
+  single-estimate finish date in project build. It does not port PERT
+  roll-ups, Monte Carlo, chance-of-date, drivers or calibration; those are
+  what PocketPMO is paid for. A test in waffle-os asserts that the local
+  tier's tool list stays within this boundary.
+- B-W2b. Every local result carries `source: "waffle_local"` and a fixed
+  caveat line ("deterministic estimate; no uncertainty"). Skills render an
+  upgrade hint only where a PocketPMO tool exists for the same question,
+  and at most once per thread.
+- B-W2c. Pin the local tier to the same answer as PocketPMO on
+  deterministic inputs: run the shared `compute_evm` and
+  `compute_critical_path` golden fixtures against `metrics.py`. This
+  keeps the two from contradicting each other when an org upgrades.
+- B-W3. Add `preview_whatif` to the Add Mitigation flow so users see a quota-free
   preview before they click Re-verify.
 
 Limits: payload cap (same as `verify_project`), iteration cap on any MC-backed
@@ -135,9 +161,15 @@ compute, and a per-org rate limit returned as `-32500` with
 
 ### Phase C: read the live project (contract 1.5.0)
 
-Prerequisite: link an app project (Apper) to an MCP org and project. The
-`ConnectWaffle` page and `waffle-connect-token` edge function already
-establish org trust; extend them to a per-project link, and add a store
+Prerequisite: an explicit, user-initiated link (see §6.4). In the app, a
+project owner chooses **Share with Waffle** and picks the Slack channel or
+channels. Nothing is shared by default. Waffle may *suggest* a link: when a
+channel's verified project has the same name as an unshared app project,
+Waffle offers a one-click request that the app owner approves. Unlinking
+revokes access at once. The `ConnectWaffle` page and `waffle-connect-token`
+edge function already establish org trust; extend them with a
+`project_links` table (project, channel, linked_by, linked_at, revoked_at),
+and add a store
 adapter (`store/apperProjectReader.js`) that reads the app's project object
 read-only with the org's scoped key.
 
@@ -206,20 +238,75 @@ New error codes go in `error-codes.json` with catalog user actions.
 
 | Order | Item | Why first | Rough size |
 |---|---|---|---|
-| 1 | A1–A3 (shared engine and parity) | Everything else rests on it; it fixes the math drift that exists today | M |
-| 2 | B: `compute_evm`, `compute_critical_path` + B-W2 | Immediately replaces Waffle's divergent Python math | S |
-| 3 | B: `chance_of_date`, `explain_forecast`, `preview_whatif` | Most user-visible Slack value, and free | M |
+| 1 | A1–A3 (import app code in place) | Everything else rests on it | M |
+| 2 | B: `compute_evm`, `compute_critical_path` + B-W2…B-W2c | Paying orgs get PocketPMO maths; the local tier gets explicit limits | S |
+| 3 | B: `chance_of_date`, `explain_forecast`, `preview_whatif` | The most user-visible value in Slack for paying orgs | M |
+| 3a | stdio 2.0 as a hosted bridge (§6.3) | Ends the third copy of the maths; can run in parallel with 3 | S |
 | 4 | B: the rest | — | S |
 | 5 | C link and reader, then `get_health` and `get_status_brief` | Unlocks delivery-phase Waffle skills and Pulse | L |
 | 6 | D writes | Needs C, plus approval UX in Waffle | L |
 | 7 | E push | Needs C | M |
 
-## 6. Open questions for the owner
+## 6. Owner decisions (2026-12-13)
 
-1. Should the app's `src/utils` import the shared `@pocketpmo/calc`
-   directly, or keep its copies and rely on the parity suite?
-2. Are compute tools free for all tiers, or limited to entitled orgs?
-3. Does the stdio server stay supported, or does it become a thin proxy to
-   the hosted endpoint once Phase C ships?
-4. Project linking for Phase C: is it per project in the app UI, or
-   automatic by Slack channel?
+### 6.1 No local copies of PocketPMO maths: confirmed, with one clarification
+
+The decision is right for PocketPMO's own surfaces. Copies drift, and they
+have already: the stdio port, Waffle's Python and the hosted
+`simulate.js` are three versions of logic the app already has. Phase A
+removes them by importing the app's code in place.
+
+It does **not** forbid Waffle from having its own maths for users without
+PocketPMO. That is a different thing: a deliberately simpler Waffle
+feature, built from public formulas, labelled as Waffle's and with a fixed
+boundary (B-W2a). The rule to apply is: *Waffle may compute what any PM
+textbook gives; anything probabilistic or PocketPMO-specific comes only
+from PocketPMO.*
+
+### 6.2 Compute tools: paying plans only
+
+Applied in principle 2 and Phase B. `get_capabilities` reports
+`tool_groups.compute` so Waffle can choose PocketPMO or its local tier
+before making a call.
+
+### 6.3 The stdio server: becomes a bridge to the hosted server (judgement call)
+
+Recommendation: release `pocketpmo-mcp` 2.0 as a **thin stdio-to-HTTP
+bridge** to `mcp.pocketpmo.com`, authenticated with `PPMO_API_KEY`, and
+remove its local calculators. The reasons:
+
+- **One engine and one billing gate.** A local server that computes on
+  its own breaks both "no copies" and "paying plans only". Any user with
+  an export file gets PocketPMO's Monte Carlo free.
+- **It matches current MCP practice.** Remote servers over Streamable
+  HTTP are the recommended way to ship a hosted service. A stdio bridge
+  is the usual compatibility layer for hosts or locked-down environments
+  that can only launch local processes. Claude Desktop, Claude Code and
+  Waffle can connect to the remote endpoint directly, and the README
+  should lead with that.
+- **It keeps what's useful about local files.** The bridge keeps
+  `PMO_PROJECTS_DIR`. It reads an export locally and sends it **inline**
+  to the hosted `compute_*` tools, so the "point it at my exports"
+  workflow still works, and entitlement is checked server-side.
+- **Migration:**
+  1. Release 1.x with a deprecation notice in tool results and on stderr.
+  2. Release 2.0 with the same tool names, each mapped to its hosted
+     equivalent.
+  3. Without a key, 2.0 lists the tools and returns `NOT_ENTITLED` with
+     the upgrade URL, rather than failing silently.
+- **Contract:** `contract/` stays in this repo as the source of truth
+  for both sides. Only `lib/calculators.js`, `lib/calibration.js` and
+  `lib/portfolio.js` go.
+
+Waffle's `pocketpmo-pulse` stops using its copy of `lib/projects.js` once
+Phase C ships, and reads via `get_portfolio` and `get_health` instead.
+
+### 6.4 Project linking: explicit, with suggestions
+
+Linking stays an explicit push from the app (§Phase C prerequisite). The
+reason is privacy: whoever owns a project in the app decides whether a
+Slack channel can see its budget and risks. Automatic matching would make
+that decision for them. The convenience of automatic matching comes from
+a **suggestion**: Waffle notices a likely match and offers a one-click
+request, which the app owner approves. The user does almost no work, and
+nothing is shared without consent.
