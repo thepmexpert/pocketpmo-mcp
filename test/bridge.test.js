@@ -5,6 +5,7 @@
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -217,12 +218,27 @@ describe('bridge mode', () => {
     assert.equal(toolCalls().at(-1).msg.params.arguments.seed, 7);
   });
 
-  test('a cycle error names the export\'s own ids, not the wire aliases', () => {
-    const ids = createIdMap(['Task 1', 'Task 2']);
-    assert.equal(ids.aliased, true);
-    const e = new HostedError('cycle', { code: -32003, name: 'INVALID_NETWORK_DAG', data: { cycle: [ids.wire('Task 1'), ids.wire('Task 2'), ids.wire('Task 1')] } });
-    e.data = { ...e.data, cycle: e.data.cycle.map((id) => ids.local(id)) };
-    assert.match(describeHostedError(e), /Task 1 -> Task 2 -> Task 1/);
+  test('a cycle error names the export\'s own ids, not the wire aliases (handler and roll-up)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmo-cycle-'));
+    fs.writeFileSync(path.join(dir, 'p.json'), JSON.stringify({
+      id: 'cyc', name: 'Cycle Project', status: 'active',
+      activities: [
+        { id: 'Task 1', name: 'One', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3, predecessors: ['Task 2'] },
+        { id: 'Task 2', name: 'Two', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3, predecessors: ['Task 1'] },
+      ],
+    }));
+    answer = (name, args) => ({ error: { code: -32003, message: 'cycle', data: { error: 'INVALID_NETWORK_DAG', retryable: false, cycle: [args.tasks[0].id, args.tasks[1].id, args.tasks[0].id] } } });
+    const prev = process.env.PMO_PROJECTS_DIR;
+    process.env.PMO_PROJECTS_DIR = dir;
+    try {
+      const out = await run(bridge(), 'critical_path', { project: 'Cycle Project' });
+      assert.equal(out.isError, true);
+      assert.match(out.text, /Task 1 -> Task 2 -> Task 1/, out.text);
+      const roll = await run(bridge(), 'portfolio_rollup', {});
+      assert.match(roll.text, /Task 1 -> Task 2 -> Task 1/, roll.text);
+    } finally {
+      process.env.PMO_PROJECTS_DIR = prev;
+    }
   });
 
   test('a failed handshake does not carry its session id into the next initialize', async () => {
@@ -433,9 +449,9 @@ describe('export mapping', () => {
   test('every changed calibration field is reported', () => {
     const { issues } = calibrationInput({ calibrationTrail: [{
       capturedAt: `2026-01-01T00:00:00Z${'x'.repeat(40)}`, resolved: 'yes', weekId: 'week 1', defendableDate: 20260101,
-    }] });
+    }, { capturedAt: '2026-01-02T00:00:00Z', resolved: null }] });
     const fields = issues.map((x) => x.field).sort();
-    assert.deepEqual(fields, ['capturedAt', 'defendableDate', 'resolved', 'weekId']);
+    assert.deepEqual(fields, ['capturedAt', 'defendableDate', 'resolved', 'resolved', 'weekId']);
   });
 
   test('calibration changes are reported at the export\'s own index; numeric predecessor ids keep their type warning', () => {

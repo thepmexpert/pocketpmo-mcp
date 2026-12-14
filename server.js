@@ -701,7 +701,7 @@ function hostedProjectHandlers(client) {
         }
         const name = displayString(project.name || project.id || file);
         const entry = { name, file };
-        try { entry.pert = pertInput(project).input; } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        try { ({ input: entry.pert, ids: entry.pertIds } = pertInput(project)); } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         // The id is reserved only by a file that can be analyzed, as in the
         // local roll-up: an unusable first file does not hide a usable duplicate.
@@ -717,7 +717,7 @@ function hostedProjectHandlers(client) {
         // A failed hosted call is recorded on its row; the other projects still count.
         if (m.pert) {
           try {
-            const r = await call('compute_pert', m.pert);
+            const r = await call('compute_pert', m.pert, { ids: m.pertIds });
             row.pert = { expected: r.tasks.reduce((t, x) => t + x.expected_days, 0), variance: r.tasks.reduce((t, x) => t + x.variance, 0) };
             exp += row.pert.expected; vari += row.pert.variance; pertCount += 1;
           } catch (e) {
