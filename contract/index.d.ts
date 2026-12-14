@@ -1194,6 +1194,7 @@ export interface ChangeReceipt {
   change_id: string;
   kind: "record_progress" | "update_risk" | "commit_whatif_to_wbs" | "save_status_report" | "log_decision";
   status: "queued" | "applied" | "rejected";
+  apply_mode?: "auto" | "owner_review";
   project_id: string;
   requested_at: IsoDateTime;
   applied_at?: IsoDateTime;

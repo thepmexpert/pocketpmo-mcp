@@ -6268,6 +6268,14 @@
             "rejected"
           ]
         },
+        "apply_mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "owner_review"
+          ],
+          "description": "The project owner's standing rule: auto, the app applies a change approved in Slack when it next syncs; owner_review, the owner applies or rejects it in PocketPMO first."
+        },
         "project_id": {
           "type": "string",
           "minLength": 1,
@@ -6304,7 +6312,7 @@
         "summary"
       ],
       "additionalProperties": true,
-      "description": "A write is queued for the project's app to apply; status moves to applied or rejected.",
+      "description": "A write is queued for the project's app to apply; status moves to applied or rejected. apply_mode says whether the app applies it on its own (the owner's standing rule) or after the owner reviews it.",
       "x-semantics": [
         "applied_at only when applied; rejection_reason only when rejected"
       ]
