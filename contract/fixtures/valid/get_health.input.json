@@ -1,0 +1,8 @@
+{
+  "type": "ProjectReadInput",
+  "value": {
+    "organization_id": "org_acme",
+    "project_id": "p-101",
+    "slack_channel_id": "C0123ABCD"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "type": "ScaleTemplateWbsInput",
+  "expect": [
+    {
+      "path": "/template_wbs",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "template_id": "software",
+    "template_wbs": {
+      "name": "x"
+    },
+    "project_duration_days": 10
+  }
+}

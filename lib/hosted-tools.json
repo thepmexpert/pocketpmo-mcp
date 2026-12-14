@@ -1,0 +1,2952 @@
+{
+  "contract_version": "1.7.0",
+  "tools": [
+    {
+      "name": "compute_pert",
+      "description": "PERT statistics for a task network: per-task expected duration, variance and standard deviation, the critical path on expected durations, its length and standard deviation, and (with target_duration_days) the normal-approximation probability of finishing within the target. Assumes independent task durations, so treat the spread as optimistic. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputePertInput",
+        "$defs": {
+          "DistributionType": {
+            "type": "string",
+            "enum": [
+              "pert",
+              "triangular",
+              "beta"
+            ]
+          },
+          "ThreePointEstimate": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "most_likely": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "distribution": {
+                "$ref": "#/$defs/DistributionType",
+                "description": "Defaults to \"pert\"."
+              }
+            },
+            "required": [
+              "optimistic",
+              "most_likely",
+              "pessimistic"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "optimistic <= most_likely <= pessimistic"
+            ]
+          },
+          "ComputeTask": {
+            "type": "object",
+            "description": "A task with a three-point estimate in working days.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "estimate": {
+                "$ref": "#/$defs/ThreePointEstimate"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "estimate",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "ComputePertInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ComputeTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "target_duration_days": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Optional target in working days for the completion probability."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputePertResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "PertTaskStats": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "expected_days": {
+                "type": "number"
+              },
+              "variance": {
+                "type": "number",
+                "minimum": 0
+              },
+              "std_dev_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "on_critical_path": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "expected_days",
+              "variance",
+              "std_dev_days",
+              "on_critical_path"
+            ],
+            "additionalProperties": true
+          },
+          "ComputePertResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PertTaskStats"
+                },
+                "maxItems": 5000
+              },
+              "critical_path": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000
+              },
+              "expected_duration_days": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Length of the critical path on expected durations."
+              },
+              "std_dev_days": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Square root of the summed variance along the critical path."
+              },
+              "target_duration_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "completion_probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "assumes_independent_durations": {
+                "const": true
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
+              }
+            },
+            "required": [
+              "contract_version",
+              "tasks",
+              "critical_path",
+              "expected_duration_days",
+              "std_dev_days",
+              "assumes_independent_durations"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "completion_probability requires target_duration_days"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "compute_critical_path",
+      "description": "Critical Path Method on single-duration tasks (finish-to-start): early and late start and finish, total float per task, the critical path and the project duration in working days. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCriticalPathInput",
+        "$defs": {
+          "CpmTask": {
+            "type": "object",
+            "description": "A task with a single duration.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "duration_days": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "duration_days",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "ComputeCriticalPathInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CpmTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCriticalPathResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "CpmTaskTimes": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "es": {
+                "type": "number"
+              },
+              "ef": {
+                "type": "number"
+              },
+              "ls": {
+                "type": "number"
+              },
+              "lf": {
+                "type": "number"
+              },
+              "total_float": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "es",
+              "ef",
+              "ls",
+              "lf",
+              "total_float"
+            ],
+            "additionalProperties": true
+          },
+          "ComputeCriticalPathResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CpmTaskTimes"
+                },
+                "maxItems": 5000
+              },
+              "critical_path": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000
+              },
+              "project_duration_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
+              }
+            },
+            "required": [
+              "contract_version",
+              "tasks",
+              "critical_path",
+              "project_duration_days"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "compute_evm",
+      "description": "Earned value metrics from known figures (PV, EV, AC, optional BAC) or from PocketPMO milestone weighting: CV, SV, CPI, SPI, EAC (cpi, cpi_spi or atypical), ETC, VAC, TCPI, PocketPMO RAG status and, for milestone input, earned schedule. Metrics that cannot be computed are listed in unavailable with the reason, never returned as 0 or infinity. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeEvmInput",
+        "$defs": {
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "EvmFigures": {
+            "type": "object",
+            "description": "Earned-value figures already known.",
+            "properties": {
+              "pv": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              },
+              "ev": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              },
+              "ac": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              },
+              "bac": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              }
+            },
+            "required": [
+              "pv",
+              "ev",
+              "ac"
+            ],
+            "additionalProperties": false
+          },
+          "EvmMilestone": {
+            "type": "object",
+            "properties": {
+              "percentage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Share of BAC this milestone carries."
+              },
+              "cost": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              },
+              "progress": {
+                "type": "number",
+                "enum": [
+                  0,
+                  0.1,
+                  1
+                ],
+                "description": "0 not started, 0.1 in progress, 1 complete (the app's sentinels)."
+              }
+            },
+            "required": [
+              "percentage",
+              "cost",
+              "progress"
+            ],
+            "additionalProperties": false
+          },
+          "EvmMilestoneBasis": {
+            "type": "object",
+            "description": "Milestone-weighted EVM, as the PocketPMO EVM tracker computes it.",
+            "properties": {
+              "bac": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000000000000
+              },
+              "start_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "planned_finish_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "in_progress_value_pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "Share of an in-progress milestone recognised as earned. Defaults to 50."
+              },
+              "milestones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EvmMilestone"
+                },
+                "minItems": 1,
+                "maxItems": 1000
+              }
+            },
+            "required": [
+              "bac",
+              "start_date",
+              "planned_finish_date",
+              "milestones"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "planned_finish_date >= start_date"
+            ]
+          },
+          "ComputeEvmInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "figures": {
+                "$ref": "#/$defs/EvmFigures"
+              },
+              "milestone_basis": {
+                "$ref": "#/$defs/EvmMilestoneBasis"
+              },
+              "status_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "eac_method": {
+                "type": "string",
+                "enum": [
+                  "cpi",
+                  "cpi_spi",
+                  "atypical"
+                ],
+                "description": "Defaults to \"cpi\"."
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$(?!\\n)"
+              },
+              "expenses": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EvmExpense"
+                },
+                "maxItems": 10000,
+                "description": "Cost ledger for burn rate (milestone_basis only)."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of figures or milestone_basis",
+              "status_date required with milestone_basis",
+              "expenses only with milestone_basis"
+            ]
+          },
+          "EvmExpense": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "minimum": -1000000000000000,
+                "maximum": 1000000000000000
+              },
+              "date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "actual",
+                  "committed"
+                ],
+                "description": "Defaults to actual."
+              }
+            },
+            "required": [
+              "amount",
+              "date"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeEvmResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "EvmMetrics": {
+            "type": "object",
+            "properties": {
+              "pv": {
+                "type": "number"
+              },
+              "ev": {
+                "type": "number"
+              },
+              "ac": {
+                "type": "number"
+              },
+              "cv": {
+                "type": "number"
+              },
+              "sv": {
+                "type": "number"
+              },
+              "bac": {
+                "type": "number"
+              },
+              "cpi": {
+                "type": "number"
+              },
+              "spi": {
+                "type": "number"
+              },
+              "eac": {
+                "type": "number"
+              },
+              "etc": {
+                "type": "number"
+              },
+              "vac": {
+                "type": "number"
+              },
+              "tcpi": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "pv",
+              "ev",
+              "ac",
+              "cv",
+              "sv"
+            ],
+            "additionalProperties": true
+          },
+          "EarnedSchedule": {
+            "type": "object",
+            "properties": {
+              "planned_pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "earned_pct": {
+                "type": "number",
+                "minimum": 0
+              },
+              "spi_t": {
+                "type": "number",
+                "minimum": 0
+              },
+              "time_estimate_at_completion_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "projected_finish_date": {
+                "$ref": "#/$defs/IsoDate"
+              }
+            },
+            "required": [
+              "planned_pct",
+              "earned_pct"
+            ],
+            "additionalProperties": true
+          },
+          "ComputeEvmResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "eac_method": {
+                "type": "string",
+                "enum": [
+                  "cpi",
+                  "cpi_spi",
+                  "atypical"
+                ]
+              },
+              "metrics": {
+                "$ref": "#/$defs/EvmMetrics"
+              },
+              "unavailable": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "description": "Metric name -> why it could not be computed."
+              },
+              "rag_status": {
+                "type": "string",
+                "enum": [
+                  "green",
+                  "amber",
+                  "red",
+                  "not_forecast"
+                ]
+              },
+              "status_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$(?!\\n)"
+              },
+              "earned_schedule": {
+                "$ref": "#/$defs/EarnedSchedule"
+              },
+              "burn_rate": {
+                "$ref": "#/$defs/BurnRate"
+              }
+            },
+            "required": [
+              "contract_version",
+              "eac_method",
+              "metrics",
+              "unavailable",
+              "rag_status"
+            ],
+            "additionalProperties": true
+          },
+          "BurnRate": {
+            "type": "object",
+            "properties": {
+              "spent": {
+                "type": "number",
+                "description": "Actual spend to the status date."
+              },
+              "committed": {
+                "type": "number",
+                "description": "Committed spend to the status date."
+              },
+              "daily_burn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "monthly_burn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "days_elapsed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "projected_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Spend at the planned finish at the current burn."
+              },
+              "budget_used_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "alert_severity": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "warning",
+                  "critical"
+                ],
+                "description": "PocketPMO budget alert severity at budget_used_pct."
+              }
+            },
+            "required": [
+              "spent",
+              "committed",
+              "daily_burn",
+              "days_elapsed",
+              "budget_used_pct",
+              "alert_severity"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "score_risks",
+      "description": "Score risks on PocketPMO's 5x5 matrix (probability x impact, each 1-5): score, level (critical >= 16, high >= 10, medium >= 6, low) and counts per level, highest score first. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScoreRisksInput",
+        "$defs": {
+          "RiskToScore": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "probability": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "impact": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              }
+            },
+            "required": [
+              "id",
+              "probability",
+              "impact"
+            ],
+            "additionalProperties": false
+          },
+          "ScoreRisksInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "risks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/RiskToScore"
+                },
+                "minItems": 1,
+                "maxItems": 1000
+              }
+            },
+            "required": [
+              "risks"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "risk ids unique"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScoreRisksResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "ScoredRisk": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "probability": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "impact": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 5
+              },
+              "score": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 25
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "probability",
+              "impact",
+              "score",
+              "level"
+            ],
+            "additionalProperties": true
+          },
+          "RiskLevelCounts": {
+            "type": "object",
+            "properties": {
+              "critical": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "high": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "medium": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "low": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ],
+            "additionalProperties": true
+          },
+          "ScoreRisksResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "risks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ScoredRisk"
+                },
+                "maxItems": 1000,
+                "description": "Highest score first; ties keep input order."
+              },
+              "counts": {
+                "$ref": "#/$defs/RiskLevelCounts"
+              }
+            },
+            "required": [
+              "contract_version",
+              "risks",
+              "counts"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "each risk: score = probability x impact; level critical >= 16, high >= 10, medium >= 6, else low"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "estimate_rom",
+      "description": "Rough-order-of-magnitude sizing with PocketPMO's ROM estimator: give two of developers, months and effort_days and solve for the third, optionally with contingency, complexity, efficiency and methodology adjustments. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/EstimateRomInput",
+        "$defs": {
+          "RomAdjustments": {
+            "type": "object",
+            "description": "The ROM estimator's advanced factors. Omitted fields take the app's defaults.",
+            "properties": {
+              "contingency_pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "complexity_multiplier": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 10
+              },
+              "risk_buffer_pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "team_efficiency_pct": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "holiday_factor": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "availability_factor": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1
+              },
+              "methodology": {
+                "type": "string",
+                "enum": [
+                  "Agile",
+                  "Waterfall"
+                ]
+              },
+              "testing_pct": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 500
+              },
+              "working_days_per_month": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 31
+              }
+            },
+            "additionalProperties": false
+          },
+          "EstimateRomInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "solve_for": {
+                "type": "string",
+                "enum": [
+                  "effort",
+                  "developers",
+                  "months"
+                ]
+              },
+              "developers": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "months": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 1200
+              },
+              "effort_days": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1000000000,
+                "description": "Person-days."
+              },
+              "adjustments": {
+                "$ref": "#/$defs/RomAdjustments"
+              }
+            },
+            "required": [
+              "solve_for"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "the two quantities other than solve_for are required; solve_for itself must be omitted"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/EstimateRomResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "EstimateRomResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "solve_for": {
+                "type": "string",
+                "enum": [
+                  "effort",
+                  "developers",
+                  "months"
+                ]
+              },
+              "developers": {
+                "type": "number",
+                "minimum": 0
+              },
+              "months": {
+                "type": "number",
+                "minimum": 0
+              },
+              "effort_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "with_contingency": {
+                "$ref": "#/$defs/RomContingency"
+              }
+            },
+            "required": [
+              "contract_version",
+              "solve_for",
+              "developers",
+              "months",
+              "effort_days"
+            ],
+            "additionalProperties": true
+          },
+          "RomContingency": {
+            "type": "object",
+            "properties": {
+              "developers": {
+                "type": "number",
+                "minimum": 0
+              },
+              "months": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "developers",
+              "months"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "chance_of_date",
+      "description": "Chance of finishing a task network by a given date: a seeded Monte Carlo run on the country and project working-day calendar, returning the probability, a plain-language verdict, P50/P80/P90 dates and the tasks that decide the date. Nothing is stored. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ChanceOfDateInput",
+        "$defs": {
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DistributionType": {
+            "type": "string",
+            "enum": [
+              "pert",
+              "triangular",
+              "beta"
+            ]
+          },
+          "ThreePointEstimate": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "most_likely": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "distribution": {
+                "$ref": "#/$defs/DistributionType",
+                "description": "Defaults to \"pert\"."
+              }
+            },
+            "required": [
+              "optimistic",
+              "most_likely",
+              "pessimistic"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "optimistic <= most_likely <= pessimistic"
+            ]
+          },
+          "ScheduleCalendarConfig": {
+            "type": "object",
+            "properties": {
+              "country_code": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$(?!\\n)",
+                "description": "ISO 3166-1 alpha-2. National holidays only."
+              },
+              "calendar_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+                "description": "Optional PocketPMO project calendar (overlay on the country calendar, stored server-side)."
+              },
+              "start_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "target_go_live_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "custom_non_working_days": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/IsoDate"
+                },
+                "maxItems": 1000,
+                "uniqueItems": true,
+                "description": "Client-supplied overlay of extra non-working dates."
+              }
+            },
+            "required": [
+              "country_code",
+              "start_date"
+            ],
+            "additionalProperties": false
+          },
+          "ComputeTask": {
+            "type": "object",
+            "description": "A task with a three-point estimate in working days.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "estimate": {
+                "$ref": "#/$defs/ThreePointEstimate"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "estimate",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "ChanceOfDateInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ComputeTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "calendar": {
+                "$ref": "#/$defs/ScheduleCalendarConfig"
+              },
+              "date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000,
+                "description": "Defaults to 5000."
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "status_date": {
+                "$ref": "#/$defs/IsoDate",
+                "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
+              }
+            },
+            "required": [
+              "date"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list",
+              "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ChanceOfDateResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "ResolvedCalendar": {
+            "type": "object",
+            "properties": {
+              "country_code": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$(?!\\n)"
+              },
+              "calendar_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "country",
+                  "project"
+                ],
+                "description": "\"project\" when a PocketPMO project calendar overlay was applied."
+              },
+              "weekend_days": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "maxItems": 7,
+                "uniqueItems": true,
+                "description": "ISO weekdays (1 = Monday … 7 = Sunday)."
+              },
+              "holiday_count": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Holidays falling inside the simulated window."
+              },
+              "holidays_available": {
+                "type": "boolean",
+                "description": "True when the server has national holiday data covering every calendar year in the simulated window; false when coverage is missing or incomplete."
+              },
+              "custom_non_working_day_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "country_code",
+              "source",
+              "weekend_days",
+              "holiday_count",
+              "custom_non_working_day_count"
+            ],
+            "additionalProperties": true
+          },
+          "DecidingTask": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "criticality": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "criticality"
+            ],
+            "additionalProperties": true
+          },
+          "ForecastPercentiles": {
+            "type": "object",
+            "properties": {
+              "p50": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p80": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p90": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p50_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p80_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p90_days": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "p50",
+              "p80",
+              "p90",
+              "p50_days",
+              "p80_days",
+              "p90_days"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "p50 <= p80 <= p90"
+            ]
+          },
+          "ChanceOfDateResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "chance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "chance_pct": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 5,
+                "maximum": 100,
+                "description": "Display percentage (floored at 5); null when the date has passed."
+              },
+              "date_passed": {
+                "type": "boolean"
+              },
+              "verdict": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "forecast": {
+                "$ref": "#/$defs/ForecastPercentiles"
+              },
+              "deciding_tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/DecidingTask"
+                },
+                "maxItems": 10
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "resolved_calendar": {
+                "$ref": "#/$defs/ResolvedCalendar"
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
+              }
+            },
+            "required": [
+              "contract_version",
+              "date",
+              "chance",
+              "chance_pct",
+              "date_passed",
+              "verdict",
+              "forecast",
+              "deciding_tasks",
+              "seed",
+              "iterations",
+              "resolved_calendar"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "chance_pct is null exactly when date_passed is true"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "explain_forecast",
+      "description": "Explain what drives a task network's forecast: a seeded Monte Carlo run on the working-day calendar, returning P50/P80/P90 dates, the riskiest tasks (widest range), the schedule drivers (spread weighted by criticality), critical-path tasks, deciding tasks and the dependency assumption. Nothing is stored. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ExplainForecastInput",
+        "$defs": {
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DistributionType": {
+            "type": "string",
+            "enum": [
+              "pert",
+              "triangular",
+              "beta"
+            ]
+          },
+          "ThreePointEstimate": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "most_likely": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "distribution": {
+                "$ref": "#/$defs/DistributionType",
+                "description": "Defaults to \"pert\"."
+              }
+            },
+            "required": [
+              "optimistic",
+              "most_likely",
+              "pessimistic"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "optimistic <= most_likely <= pessimistic"
+            ]
+          },
+          "ScheduleCalendarConfig": {
+            "type": "object",
+            "properties": {
+              "country_code": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$(?!\\n)",
+                "description": "ISO 3166-1 alpha-2. National holidays only."
+              },
+              "calendar_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+                "description": "Optional PocketPMO project calendar (overlay on the country calendar, stored server-side)."
+              },
+              "start_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "target_go_live_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "custom_non_working_days": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/IsoDate"
+                },
+                "maxItems": 1000,
+                "uniqueItems": true,
+                "description": "Client-supplied overlay of extra non-working dates."
+              }
+            },
+            "required": [
+              "country_code",
+              "start_date"
+            ],
+            "additionalProperties": false
+          },
+          "ComputeTask": {
+            "type": "object",
+            "description": "A task with a three-point estimate in working days.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "estimate": {
+                "$ref": "#/$defs/ThreePointEstimate"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "estimate",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "ExplainForecastInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ComputeTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "calendar": {
+                "$ref": "#/$defs/ScheduleCalendarConfig"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000,
+                "description": "Defaults to 5000."
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "status_date": {
+                "$ref": "#/$defs/IsoDate",
+                "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list",
+              "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ExplainForecastResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "ResolvedCalendar": {
+            "type": "object",
+            "properties": {
+              "country_code": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$(?!\\n)"
+              },
+              "calendar_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "country",
+                  "project"
+                ],
+                "description": "\"project\" when a PocketPMO project calendar overlay was applied."
+              },
+              "weekend_days": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                },
+                "maxItems": 7,
+                "uniqueItems": true,
+                "description": "ISO weekdays (1 = Monday … 7 = Sunday)."
+              },
+              "holiday_count": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Holidays falling inside the simulated window."
+              },
+              "holidays_available": {
+                "type": "boolean",
+                "description": "True when the server has national holiday data covering every calendar year in the simulated window; false when coverage is missing or incomplete."
+              },
+              "custom_non_working_day_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "country_code",
+              "source",
+              "weekend_days",
+              "holiday_count",
+              "custom_non_working_day_count"
+            ],
+            "additionalProperties": true
+          },
+          "DecidingTask": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "criticality": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "criticality"
+            ],
+            "additionalProperties": true
+          },
+          "ForecastPercentiles": {
+            "type": "object",
+            "properties": {
+              "p50": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p80": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p90": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "p50_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p80_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p90_days": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "p50",
+              "p80",
+              "p90",
+              "p50_days",
+              "p80_days",
+              "p90_days"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "p50 <= p80 <= p90"
+            ]
+          },
+          "ForecastDriver": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description"
+            ],
+            "additionalProperties": true
+          },
+          "ExplainForecastResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "forecast": {
+                "$ref": "#/$defs/ForecastPercentiles"
+              },
+              "target_go_live_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "target_chance": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "riskiest_tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ForecastDriver"
+                },
+                "maxItems": 10,
+                "description": "Widest best-to-worst range first."
+              },
+              "schedule_drivers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ForecastDriver"
+                },
+                "maxItems": 10,
+                "description": "Spread weighted by how often the task is critical."
+              },
+              "critical_path_tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ForecastDriver"
+                },
+                "maxItems": 10
+              },
+              "deciding_tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/DecidingTask"
+                },
+                "maxItems": 10
+              },
+              "dependency_assumption": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "resolved_calendar": {
+                "$ref": "#/$defs/ResolvedCalendar"
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
+              }
+            },
+            "required": [
+              "contract_version",
+              "forecast",
+              "riskiest_tasks",
+              "schedule_drivers",
+              "critical_path_tasks",
+              "deciding_tasks",
+              "dependency_assumption",
+              "seed",
+              "iterations",
+              "resolved_calendar"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "target_chance requires target_go_live_date"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "validate_plan",
+      "description": "Pre-flight check of a drafted task plan before building or verifying it: missing or out-of-order three-point estimates, non-finite or negative values, duplicate ids, unknown or self dependencies and dependency loops, each reported with the task id. Never refuses a bad plan: it says what is wrong. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ValidatePlanInput",
+        "$defs": {
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "PlanTaskDraft": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "optimistic": {
+                "type": "number"
+              },
+              "most_likely": {
+                "type": "number"
+              },
+              "pessimistic": {
+                "type": "number"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "maxItems": 5000
+              }
+            },
+            "required": [
+              "id",
+              "dependencies"
+            ],
+            "additionalProperties": false,
+            "description": "A task as drafted: values are checked by validate_plan, not by the schema."
+          },
+          "ValidatePlanInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "start_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlanTaskDraft"
+                },
+                "maxItems": 5000,
+                "description": "May be empty: the result then reports empty_plan."
+              }
+            },
+            "required": [
+              "tasks"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ValidatePlanResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "PlanIssue": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "missing_estimate",
+                  "estimate_order",
+                  "not_finite",
+                  "negative",
+                  "duplicate_id",
+                  "unknown_dependency",
+                  "self_dependency",
+                  "cycle",
+                  "empty_plan",
+                  "invalid_start_date"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "task_id",
+              "rule",
+              "message"
+            ],
+            "additionalProperties": true
+          },
+          "ValidatePlanResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "valid": {
+                "type": "boolean"
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlanIssue"
+                },
+                "maxItems": 1000
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "cycle": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "maxItems": 5001,
+                "description": "One dependency loop, first id repeated at the end."
+              },
+              "task_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "contract_version",
+              "valid",
+              "issues",
+              "task_count"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "valid is true exactly when issues is empty"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scale_template_wbs",
+      "description": "Scale a PocketPMO plan template (software, construction or marketing) or a given WBS so its critical path fits a project duration: every duration and three-point estimate is scaled by the same factor. Returns the scaled WBS and the factor. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScaleTemplateWbsInput",
+        "$defs": {
+          "WbsNode": {
+            "type": "object",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse). Nesting deeper than 64 levels is refused (max_depth).",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/WbsNode"
+                },
+                "maxItems": 1000
+              }
+            },
+            "additionalProperties": true
+          },
+          "ScaleTemplateWbsInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "template_id": {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "construction",
+                  "marketing"
+                ],
+                "description": "A PocketPMO plan template."
+              },
+              "template_wbs": {
+                "$ref": "#/$defs/WbsNode"
+              },
+              "project_duration_days": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "project_duration_days"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of template_id or template_wbs"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScaleTemplateWbsResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "WbsNode": {
+            "type": "object",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse). Nesting deeper than 64 levels is refused (max_depth).",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/WbsNode"
+                },
+                "maxItems": 1000
+              }
+            },
+            "additionalProperties": true
+          },
+          "ScaleTemplateWbsResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "scaled_wbs": {
+                "$ref": "#/$defs/WbsNode"
+              },
+              "scale_factor": {
+                "type": "number",
+                "minimum": 0
+              },
+              "original_critical_path_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "scaled_critical_path_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "template_id": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "contract_version",
+              "scaled_wbs",
+              "scale_factor",
+              "original_critical_path_days",
+              "scaled_critical_path_days"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "simulate_schedule",
+      "description": "Seeded Monte Carlo of a task network in working days with PocketPMO's forecast engine: P10/P50/P80/P90 durations, mean and standard deviation, the chance of finishing within each target duration, and each task's criticality (share of runs on the critical path). Takes tasks or a stored verification. Nothing is stored. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/SimulateScheduleInput",
+        "$defs": {
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DistributionType": {
+            "type": "string",
+            "enum": [
+              "pert",
+              "triangular",
+              "beta"
+            ]
+          },
+          "ThreePointEstimate": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "most_likely": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "distribution": {
+                "$ref": "#/$defs/DistributionType",
+                "description": "Defaults to \"pert\"."
+              }
+            },
+            "required": [
+              "optimistic",
+              "most_likely",
+              "pessimistic"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "optimistic <= most_likely <= pessimistic"
+            ]
+          },
+          "ComputeTask": {
+            "type": "object",
+            "description": "A task with a three-point estimate in working days.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "estimate": {
+                "$ref": "#/$defs/ThreePointEstimate"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "estimate",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "SimulateScheduleInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ComputeTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification to take the tasks from, instead of sending tasks."
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000,
+                "description": "Defaults to 5000."
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "targets_days": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "maxItems": 100,
+                "description": "Durations in working days to report the chance of finishing within."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/SimulateScheduleResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DurationPercentiles": {
+            "type": "object",
+            "properties": {
+              "p10": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p50": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p80": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p90": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "p10",
+              "p50",
+              "p80",
+              "p90"
+            ],
+            "additionalProperties": true,
+            "description": "Working days.",
+            "x-semantics": [
+              "p10 <= p50 <= p80 <= p90"
+            ]
+          },
+          "TargetProbability": {
+            "type": "object",
+            "properties": {
+              "target_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "target_days",
+              "probability"
+            ],
+            "additionalProperties": true
+          },
+          "TaskCriticality": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "criticality": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Share of runs in which the task was on the critical path."
+              }
+            },
+            "required": [
+              "id",
+              "criticality"
+            ],
+            "additionalProperties": true
+          },
+          "SimulateScheduleResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "percentiles_days": {
+                "$ref": "#/$defs/DurationPercentiles"
+              },
+              "mean_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "std_dev_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "target_probabilities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TargetProbability"
+                },
+                "maxItems": 100
+              },
+              "criticality": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TaskCriticality"
+                },
+                "maxItems": 5000,
+                "description": "Highest first."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+              }
+            },
+            "required": [
+              "contract_version",
+              "iterations",
+              "seed",
+              "percentiles_days",
+              "mean_days",
+              "std_dev_days",
+              "target_probabilities",
+              "criticality"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "compute_calibration",
+      "description": "Score a project's forecast-vs-actual record (its weekly calibration trail): bias, mean signed and absolute error in days and the precision trend for defendable and promised dates. Fewer than 3 resolved entries with a real actual finish date is insufficient_data with no numbers. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCalibrationInput",
+        "$defs": {
+          "CalibrationEntry": {
+            "type": "object",
+            "properties": {
+              "week_id": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$(?!\\n)"
+              },
+              "captured_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "resolved": {
+                "type": "boolean"
+              },
+              "actual_finish_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "defendable_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "promised_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "error_days_vs_defendable": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "error_days_vs_promised": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "chance": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "captured_at",
+              "resolved"
+            ],
+            "additionalProperties": false,
+            "description": "One weekly forecast capture, as the app's calibration trail records it. Dates are scored only when they are real calendar dates."
+          },
+          "ComputeCalibrationInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "trail": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CalibrationEntry"
+                },
+                "maxItems": 500
+              }
+            },
+            "required": [
+              "trail"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCalibrationResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "CalibrationSeries": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean_signed_error_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mean_absolute_error_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bias": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              },
+              "precision_trend": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "count"
+            ],
+            "additionalProperties": true
+          },
+          "ComputeCalibrationResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "no_trail",
+                  "insufficient_data",
+                  "ready"
+                ]
+              },
+              "usable_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolved_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "needed_min": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              },
+              "series": {
+                "type": "object",
+                "properties": {
+                  "defendable": {
+                    "$ref": "#/$defs/CalibrationSeries"
+                  },
+                  "promised": {
+                    "$ref": "#/$defs/CalibrationSeries"
+                  }
+                },
+                "required": [],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "contract_version",
+              "status",
+              "usable_count",
+              "resolved_count",
+              "open_count",
+              "excluded_count",
+              "needed_min"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "series only when status is ready"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

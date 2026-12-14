@@ -1,0 +1,11 @@
+{
+  "type": "SubscribeEventsResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "subscription_id": "2a3b4c5d-6e7f-4801-9a2b-3c4d5e6f7a8b",
+    "signing_secret": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "types": [
+      "rag_changed"
+    ]
+  }
+}

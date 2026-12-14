@@ -1,0 +1,40 @@
+{
+  "type": "CommitWhatIfInput",
+  "expect": [
+    {
+      "path": "/patches/0/wbs_code",
+      "rule": "unknown_reference"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "cw-2",
+    "patches": [
+      {
+        "wbs_code": "1.3",
+        "optimistic": 3,
+        "most_likely": 4,
+        "pessimistic": 6
+      }
+    ],
+    "expected": [
+      {
+        "wbs_code": "1.2",
+        "optimistic": 4,
+        "most_likely": 6,
+        "pessimistic": 9
+      }
+    ]
+  }
+}

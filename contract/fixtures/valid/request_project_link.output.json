@@ -1,0 +1,15 @@
+{
+  "type": "RequestProjectLinkResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "request": {
+      "request_id": "2a3b4c5d-6e7f-4801-9a2b-3c4d5e6f7a8b",
+      "slack_channel_id": "C0123ABCD",
+      "project_name": "Northgate Platform Migration",
+      "status": "pending",
+      "requested_at": "2027-03-01T09:00:00Z",
+      "requested_by": "U0123ABCD"
+    },
+    "web_app_url": "https://pocketpmo.com/settings?tab=waffle"
+  }
+}

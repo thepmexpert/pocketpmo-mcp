@@ -1,0 +1,30 @@
+{
+  "type": "ComputeEvmInput",
+  "value": {
+    "organization_id": "org_acme",
+    "status_date": "2027-03-01",
+    "milestone_basis": {
+      "bac": 1000,
+      "start_date": "2027-01-01",
+      "planned_finish_date": "2027-06-30",
+      "milestones": [
+        {
+          "percentage": 100,
+          "cost": 1000,
+          "progress": 0.1
+        }
+      ]
+    },
+    "expenses": [
+      {
+        "amount": 250,
+        "date": "2027-02-01"
+      },
+      {
+        "amount": 100,
+        "date": "2027-02-15",
+        "type": "committed"
+      }
+    ]
+  }
+}

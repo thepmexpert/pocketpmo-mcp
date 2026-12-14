@@ -1,0 +1,16 @@
+{
+  "type": "EstimateRomInput",
+  "expect": [
+    {
+      "path": "/months",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "solve_for": "months",
+    "developers": 3,
+    "months": 4,
+    "effort_days": 200
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "type": "ScoreRisksInput",
+  "expect": [
+    {
+      "path": "/risks/0/probability",
+      "rule": "maximum"
+    },
+    {
+      "path": "/risks/0/impact",
+      "rule": "minimum"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "risks": [
+      {
+        "id": "r-1",
+        "probability": 6,
+        "impact": 0
+      }
+    ]
+  }
+}

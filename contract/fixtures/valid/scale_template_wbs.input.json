@@ -1,0 +1,8 @@
+{
+  "type": "ScaleTemplateWbsInput",
+  "value": {
+    "organization_id": "org_acme",
+    "template_id": "software",
+    "project_duration_days": 120
+  }
+}

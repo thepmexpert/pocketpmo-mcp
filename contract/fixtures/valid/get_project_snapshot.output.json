@@ -1,0 +1,49 @@
+{
+  "type": "GetProjectSnapshotResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "status": "Active",
+    "start_date": "2027-01-04",
+    "end_date": "2027-06-30",
+    "promised_date": null,
+    "budget": 480000,
+    "spent": 203500,
+    "currency": "USD",
+    "manager": "D. Byrne",
+    "progress_pct": 42,
+    "counts": {
+      "activities": 12,
+      "risks": 5,
+      "milestones": 1,
+      "expenses": 3,
+      "stakeholders": 1,
+      "resources": 0
+    },
+    "milestones": [
+      {
+        "id": "m1",
+        "name": "Architecture signed off",
+        "progress": 1,
+        "percentage": 20,
+        "cost": 96000,
+        "planned_date": "2027-02-01",
+        "actual_finish_date": "2027-02-03"
+      }
+    ],
+    "stakeholders": [
+      {
+        "name": "CFO",
+        "role": "Sponsor",
+        "quadrant": "manage_closely"
+      }
+    ],
+    "resources": [],
+    "truncated": []
+  }
+}

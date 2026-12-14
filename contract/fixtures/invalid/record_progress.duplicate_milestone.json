@@ -1,0 +1,34 @@
+{
+  "type": "RecordProgressInput",
+  "expect": [
+    {
+      "path": "/milestones/1/milestone_id",
+      "rule": "unique_id"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "rp-4",
+    "milestones": [
+      {
+        "milestone_id": "m2",
+        "progress": 1
+      },
+      {
+        "milestone_id": "m2",
+        "progress": 0.1
+      }
+    ]
+  }
+}

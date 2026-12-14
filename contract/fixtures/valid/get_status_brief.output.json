@@ -1,0 +1,28 @@
+{
+  "type": "GetStatusBriefResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "narrative": "Project is 42% complete; 42% earned value vs 50% of schedule elapsed (variance -8 pts).",
+    "percent_complete": 42,
+    "elapsed_percent": 50,
+    "variance": -8,
+    "overdue": false,
+    "week_id": "2027-W09",
+    "previous_week_id": "2027-W08",
+    "is_first_report": false,
+    "changes": [
+      {
+        "type": "rag",
+        "field": "status",
+        "from": "GREEN",
+        "to": "AMBER"
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "type": "GetAssuranceFindingsResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "mode": "shadow",
+    "connections": 1,
+    "findings": [
+      {
+        "id": "stale-42-1",
+        "rule": "stale-work",
+        "severity": "high",
+        "summary": "API cut-over: no substantive update or owner review for 7 working days",
+        "source": "jira:board-1",
+        "observed_at": null,
+        "schedule_impact": null,
+        "case_status": null
+      }
+    ],
+    "next_cursor": null,
+    "total": 1
+  }
+}

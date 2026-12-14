@@ -1,0 +1,63 @@
+{
+  "type": "ExplainForecastResult",
+  "expect": [
+    {
+      "path": "/target_chance",
+      "rule": "requires_target"
+    }
+  ],
+  "value": {
+    "contract_version": "1.4.0",
+    "forecast": {
+      "p50": "2027-01-22",
+      "p80": "2027-01-26",
+      "p90": "2027-01-28",
+      "p50_days": 14,
+      "p80_days": 16,
+      "p90_days": 18
+    },
+    "target_chance": 1,
+    "riskiest_tasks": [
+      {
+        "id": "d",
+        "name": "Task D",
+        "description": "Ranges from 2 days to 8 days (6 days spread)"
+      }
+    ],
+    "schedule_drivers": [
+      {
+        "id": "d",
+        "name": "Task D",
+        "description": "Critical in 100% of runs"
+      }
+    ],
+    "critical_path_tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "description": "On the critical path in 100% of runs"
+      }
+    ],
+    "deciding_tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "criticality": 1
+      }
+    ],
+    "dependency_assumption": "1 task have no predecessors and are treated as parallel; the rest follow a CPM network.",
+    "seed": 42,
+    "iterations": 5000,
+    "resolved_calendar": {
+      "country_code": "US",
+      "source": "country",
+      "weekend_days": [
+        6,
+        7
+      ],
+      "holiday_count": 1,
+      "custom_non_working_day_count": 0,
+      "holidays_available": true
+    }
+  }
+}

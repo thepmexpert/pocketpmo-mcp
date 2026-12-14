@@ -1,0 +1,15 @@
+{
+  "type": "GetRiskRegisterInput",
+  "expect": [
+    {
+      "path": "/limit",
+      "rule": "maximum"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "project_id": "p-101",
+    "slack_channel_id": "C0123ABCD",
+    "limit": 500
+  }
+}

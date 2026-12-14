@@ -1,0 +1,23 @@
+{
+  "type": "ComputeEvmInput",
+  "expect": [
+    {
+      "path": "/expenses",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "figures": {
+      "pv": 1,
+      "ev": 1,
+      "ac": 1
+    },
+    "expenses": [
+      {
+        "amount": 1,
+        "date": "2027-01-01"
+      }
+    ]
+  }
+}

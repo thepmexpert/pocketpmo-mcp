@@ -1,0 +1,26 @@
+{
+  "type": "RecordProgressInput",
+  "expect": [
+    {
+      "path": "/context",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      }
+    },
+    "idempotency_key": "rp-3",
+    "milestones": [
+      {
+        "milestone_id": "m2",
+        "progress": 1
+      }
+    ]
+  }
+}

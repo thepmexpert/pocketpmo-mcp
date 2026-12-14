@@ -1,6 +1,6 @@
 {
   "name": "pocketpmo-mcp",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Read-only MCP server exposing PocketPMO forecast tools (PERT, CPM, Monte Carlo, EVM)",
   "type": "module",
   "main": "server.js",

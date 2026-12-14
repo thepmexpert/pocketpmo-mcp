@@ -1,0 +1,15 @@
+{
+  "type": "DurationPercentiles",
+  "expect": [
+    {
+      "path": "/p50",
+      "rule": "percentile_order"
+    }
+  ],
+  "value": {
+    "p10": 5,
+    "p50": 4,
+    "p80": 6,
+    "p90": 7
+  }
+}

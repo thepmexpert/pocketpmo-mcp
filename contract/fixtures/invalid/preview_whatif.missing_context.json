@@ -1,0 +1,25 @@
+{
+  "type": "PreviewWhatIfInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "baseline_verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90",
+    "mitigations": [
+      {
+        "id": "m-1",
+        "description": "Pair two developers",
+        "rationale": "Shared knowledge reduces rework",
+        "work_package_id": "wp-2",
+        "estimate_shift": {
+          "optimistic": -1,
+          "most_likely": -2,
+          "pessimistic": -3
+        }
+      }
+    ]
+  }
+}

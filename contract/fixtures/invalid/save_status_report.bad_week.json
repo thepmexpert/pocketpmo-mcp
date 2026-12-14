@@ -1,0 +1,29 @@
+{
+  "type": "SaveStatusReportInput",
+  "expect": [
+    {
+      "path": "/week_id",
+      "rule": "pattern"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "ss-3",
+    "week_id": "2027-W60",
+    "rag": {
+      "status": "red",
+      "summary": "x"
+    }
+  }
+}

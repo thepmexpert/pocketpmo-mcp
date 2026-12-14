@@ -1,0 +1,31 @@
+{
+  "type": "SaveStatusReportInput",
+  "expect": [
+    {
+      "path": "/finish_p90",
+      "rule": "date_order"
+    }
+  ],
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "ss-2",
+    "week_id": "2027-W09",
+    "rag": {
+      "status": "red",
+      "summary": "x"
+    },
+    "finish_p50": "2027-07-10",
+    "finish_p90": "2027-06-20"
+  }
+}

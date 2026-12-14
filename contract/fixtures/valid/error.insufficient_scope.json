@@ -1,0 +1,9 @@
+{
+  "type": "InsufficientScopeErrorData",
+  "value": {
+    "error": "INSUFFICIENT_SCOPE",
+    "retryable": false,
+    "contract_version": "1.7.0",
+    "required_scope": "write"
+  }
+}

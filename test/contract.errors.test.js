@@ -59,6 +59,10 @@ describe('error codes', () => {
       VERIFICATION_NOT_FOUND: 'none',
       INVALID_PARAMS: 'fix_input',
       SERVICE_UNAVAILABLE: 'verify_once_connected',
+      WBS_CONFLICT: 'refresh',
+      PROJECT_NOT_LINKED: 'link_project',
+      INSUFFICIENT_SCOPE: 'reconnect',
+      CHANGE_NOT_FOUND: 'none',
     });
   });
 

@@ -1,0 +1,12 @@
+{
+  "type": "SubscribeEventsInput",
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "C0123ABCD",
+    "url": "https://hooks.example.com/pocketpmo",
+    "types": [
+      "rag_changed"
+    ],
+    "idempotency_key": "sub-1"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "ListEventsInput",
+  "expect": [
+    {
+      "path": "/types/0",
+      "rule": "enum"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "C0123ABCD",
+    "types": [
+      "everything"
+    ]
+  }
+}

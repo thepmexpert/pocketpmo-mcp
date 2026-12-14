@@ -16,7 +16,7 @@ Waffle is the staff.
 
 ```bash
 git clone https://github.com/thepmexpert/pocketpmo-mcp && cd pocketpmo-mcp   # no dependencies
-npm test                                     # 501 tests (needs Node ≥ 20.11 — see below)
+npm test                                     # needs Node ≥ 20.11 — see below
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
 
@@ -69,6 +69,59 @@ Design guarantees:
   `pertCalculator`, `cpmCalculator`, `monteCarloEngine`, `evmCalculator`;
   each documents its source function in `lib/calculators.js`.
 
+## PocketPMO bridge (1.0)
+
+Set `PPMO_API_KEY` (PocketPMO paid plans) and the server becomes a bridge to
+PocketPMO's hosted MCP service, so the numbers come from PocketPMO's own
+engine rather than a local copy of it:
+
+| Setting | Meaning |
+|---|---|
+| `PPMO_API_KEY` | API key (secret). Unset: local calculators, deprecated. |
+| `PPMO_ORGANIZATION_ID` | Organization id; optional with an org-prefixed key (`ppmo_live_<org>__…`). |
+| `PPMO_ENDPOINT` | Defaults to `https://mcp.pocketpmo.com/mcp`; https only (http allowed for loopback). |
+
+In bridge mode:
+
+- `pert_estimate`, `critical_path`, `evm_metrics` and `risk_register` read
+  the export file locally and send its data to the hosted `compute_pert`,
+  `compute_critical_path`, `compute_evm` and `score_risks`. The response is
+  `{project, source: "pocketpmo", result, issues, read_only}`; `result` is the
+  contract result. `monte_carlo` maps to `simulate_schedule`,
+  `calibration_history` for one project to `compute_calibration`, and
+  `portfolio_rollup` sums PocketPMO's per-project `compute_pert` and
+  `compute_evm` results (only the sums and the CPI/SPI of the sums are
+  taken locally). Export ids that do not fit the contract's id pattern are
+  aliased on the wire and translated back. Data the hosted tools would
+  misread is refused or reported, never guessed: risks without integer 1–5
+  probability and impact and duplicate risk ids are left out and listed in
+  `issues`; SS/FF/lag predecessors are sent as finish-to-start and listed;
+  a missing budget or milestone cost, or a percentage outside 0–100, is an
+  error.
+- The hosted compute tools are listed as well (see the "stdio bridge" column
+  of the table in `contract/README.md`), with `structuredContent` and
+  `organization_id` defaulting to the configured one. `preview_whatif` is not
+  bridged: it needs a verification run stored through the hosted verify flow.
+  Project reads, writes and events are not bridged either: they are scoped
+  to Slack channels an app owner shared a project with.
+- Only file discovery stays local: `list_projects`, `get_project` and
+  `calibration_history` without a `projectId`.
+- Hosted errors (not entitled, invalid input, rate limits) come back in-band
+  with the upgrade link where there is one. Timeouts, dropped connections,
+  `-32004`/`-32500` and HTTP 429 are retried three times (500/1500/3500 ms,
+  or, when larger, the server's hint within 3.5 s: `retry_after_ms` in
+  milliseconds, or the `Retry-After` header as delta-seconds or an HTTP date;
+  a longer hint ends the retries). The 15 s deadline covers reading the reply,
+  SSE replies are read to the matching response, and an `Mcp-Session-Id`
+  from the server is sent on later requests. A key or endpoint that is set
+  but unusable is reported on stderr at startup and in each calculation
+  result; failures of individual hosted calls are reported in-band only.
+
+Without a key, the calculation tools add a `notice` field saying the
+local calculators are deprecated. **2.0** removes them; the server then
+needs a key for calculations. `lib/hosted-tools.json` is generated from the
+contract with `node scripts/gen-hosted-tools.mjs` (a test fails on drift).
+
 ## Calibration history
 
 `calibration_history` reads the calibration trail the app records on each
@@ -91,12 +144,11 @@ capped at 20 (newest first) and the cap is reported.
 
 ## Shared contract with Agent Waffle (`contract/`)
 
-`contract/` is `@pocketpmo/mcp-contract` 1.3.0: the shared types, JSON
+`contract/` is `@pocketpmo/mcp-contract` 1.7.0: the shared types, JSON
 Schema, error codes, retry policy and golden fixtures for the Waffle ×
-PocketPMO verification tools (`get_capabilities`, `verify_project`,
-`reverify_with_mitigations`, `get_verification`) and project-memory
-lookups (`list_projects`, `get_project_latest`). It defines the contract
-only; the verification engine is implemented separately against it. See
+PocketPMO tools (verification, project memory, stateless compute,
+channel-shared project reads, Slack-approved writes, and events). It defines
+the contract only; the hosted server implements it separately. See
 [`contract/README.md`](https://github.com/thepmexpert/pocketpmo-mcp/blob/main/contract/README.md)
 (absolute link — `contract/` is not part of the npm tarball).
 
@@ -219,14 +271,18 @@ data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
 server.json         official MCP Registry metadata (published with mcp-publisher)
-test/               501 tests (node:test, zero deps; run on Node ≥ 20.11)
+test/               node:test suites (zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap
 
-1. **v0.3 (this release)** — read-only over export files: nine forecast
+1. **v0.3** — read-only over export files: nine forecast
    tools, portfolio roll-up, calibration history, the shared Waffle ×
    PocketPMO contract, npm distribution. ✅
+1. **v1.0 (this release)** — bridge to PocketPMO's hosted compute tools
+   (contract 1.4.0); local calculators deprecated. ✅
+1. **v2.0** — local PERT/CPM/EVM/risk calculators removed; calculations need
+   a PocketPMO key.
 2. **Next** — write tools (actuals capture, status returns) after PocketPMO's
    projectRepository → Supabase persistence ships; approval-gated in waffle.
 3. **Later** — hosted endpoint and the `pocketpmo-connector` pack as a

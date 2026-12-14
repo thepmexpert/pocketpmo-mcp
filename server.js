@@ -6,6 +6,16 @@
  * as waffle-os's McpStdioServer): initialize / ping / tools/list / tools/call.
  * Handler errors are reported in-band (isError: true); the process never dies
  * on bad input. Strictly read-only: no tool writes to any project data.
+ *
+ * Two modes (1.0):
+ *  - bridge (PPMO_API_KEY set): pert_estimate, critical_path, evm_metrics and
+ *    risk_register send the export's data to PocketPMO's hosted compute
+ *    tools, and the hosted compute tools are listed here too. The numbers
+ *    then come from PocketPMO's own engine (paid plans).
+ *  - legacy (no key): the local calculators answer, with a deprecation
+ *    notice; 2.0 removes them in favour of the hosted service.
+ * In bridge mode every calculation runs on PocketPMO; only file discovery
+ * (list_projects, get_project, calibration_history without a project) stays local.
  */
 
 import { createInterface } from 'node:readline';
@@ -24,7 +34,8 @@ import {
   validDuration,
   effectivePertTriple,
   validPertOrdering,
-  round2
+  round2,
+  round4
 } from './lib/calculators.js';
 import { createPortfolioFold } from './lib/portfolio.js';
 import {
@@ -33,6 +44,10 @@ import {
   MAX_LISTED_ENTRIES
 } from './lib/calibration.js';
 import { loadAllProjects, listProjects, getProject, projectsDir, displayString } from './lib/projects.js';
+import { bridgeConfig, createHostedClient, describeHostedError, HostedError } from './lib/hosted.js';
+import {
+  MappingError, calibrationInput, criticalPathInput, evmInput, localizeCriticality, localizeIds, pertInput, risksInput, simulateInput,
+} from './lib/exportMapping.js';
 
 // Derived from package.json at startup (cubic PR #24: the initialize
 // response advertised 0.1.0 while the release metadata said 0.3.0 — the
@@ -94,7 +109,7 @@ const READ_ONLY_ANNOTATIONS = {
 // Tool surface
 // ---------------------------------------------------------------------------
 
-const TOOLS = [
+const LOCAL_TOOLS = [
   {
     name: 'list_projects',
     description:
@@ -243,7 +258,36 @@ function loadOrFail(idOrName, paramName = 'project') {
   return project;
 }
 
-const HANDLERS = {
+function projectKeyAndLabel(project, file) {
+  try {
+    if (project.id !== null && project.id !== undefined) {
+      const rendered = String(project.id);
+      return {
+        key: `id:${rendered}`,
+        label: typeof project.id === 'string' || typeof project.id === 'number' ? rendered : file,
+      };
+    }
+  } catch {
+    // Non-stringable id (e.g. { toString: null }) falls back to file namespace.
+  }
+  return { key: `file:${file}`, label: file };
+}
+
+function noProjectsError(skippedFiles, failedFiles) {
+  const cap = (files) => {
+    const shown = files.slice(0, 3).join(', ');
+    const rest = files.length - 3;
+    return `${shown}${rest > 0 ? ` (+${rest} more; full list via list_projects)` : ''}`;
+  };
+  const parts = [];
+  if (skippedFiles.length) parts.push(`files skipped (invalid or unreadable): ${cap(skippedFiles)}`);
+  if (failedFiles.length) parts.push(`files not analyzed (internal error): ${cap(failedFiles)}`);
+  return new DomainError(
+    `no project files in the configured projects directory${parts.length ? `; ${parts.join('; ')}` : ''}`
+  );
+}
+
+const LOCAL_HANDLERS = {
   list_projects() {
     const { projects, warnings } = listProjects();
     // `dir` stays server-side: it is the operator's configured location and
@@ -440,21 +484,7 @@ const HANDLERS = {
       // with id 'y.json' collide with the name-only project in file
       // y.json. Distinct key namespaces keep them distinct; the loader
       // deliberately accepts distinct files that share a name.
-      let key;
-      let label;
-      try {
-        if (project.id !== null && project.id !== undefined) {
-          const rendered = String(project.id);
-          key = `id:${rendered}`;
-          label = typeof project.id === 'string' || typeof project.id === 'number' ? rendered : file;
-        } else {
-          key = `file:${file}`;
-          label = file;
-        }
-      } catch {
-        key = `file:${file}`;
-        label = file;
-      }
+      const { key, label } = projectKeyAndLabel(project, file);
       if (seen.has(key)) {
         // Duplicate ids across files: first occurrence analyzed, later ones
         // reported — first-match-wins must not double-count a project.
@@ -478,27 +508,7 @@ const HANDLERS = {
       // generic diagnostic through instead of misreporting it.
       throw new DomainError(fatal);
     }
-    if (!count) {
-      // Generic prefix (pin-stable) + bounded, accurately-labeled WHY:
-      // cap at 3 per class, overflow points at list_projects, paths stay
-      // server-side. Parse failures and internal analysis failures get
-      // separate, accurate labels (cubic round 4).
-      const cap = (files) => {
-        const shown = files.slice(0, 3).join(', ');
-        const rest = files.length - 3;
-        return `${shown}${rest > 0 ? ` (+${rest} more; full list via list_projects)` : ''}`;
-      };
-      const parts = [];
-      if (skippedFiles.length) {
-        parts.push(`files skipped (invalid or unreadable): ${cap(skippedFiles)}`);
-      }
-      if (failedFiles.length) {
-        parts.push(`files not analyzed (internal error): ${cap(failedFiles)}`);
-      }
-      throw new DomainError(
-        `no project files in the configured projects directory${parts.length ? `; ${parts.join('; ')}` : ''}`
-      );
-    }
+    if (!count) throw noProjectsError(skippedFiles, failedFiles);
     return {
       ...fold.result(),
       projectCount: count,
@@ -582,21 +592,275 @@ const HANDLERS = {
 };
 
 // ---------------------------------------------------------------------------
+// Bridge / legacy surface (1.0)
+// ---------------------------------------------------------------------------
+
+const HOSTED_TOOLS = JSON.parse(fs.readFileSync(new URL('./lib/hosted-tools.json', import.meta.url), 'utf8')).tools;
+
+/** Calculation tools that move to PocketPMO's hosted service in 2.0. */
+export const BRIDGED_PROJECT_TOOLS = Object.freeze(['pert_estimate', 'critical_path', 'evm_metrics', 'risk_register', 'monte_carlo', 'calibration_history', 'portfolio_rollup']);
+
+export const LEGACY_NOTICE =
+  'Deprecated: this result comes from pocketpmo-mcp\'s local calculator. Version 2.0 runs these calculations on PocketPMO\'s hosted service (paid plans): set PPMO_API_KEY to use it now.';
+
+const PROJECT_DESCRIPTION_SUFFIX =
+  ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`.';
+/** Bridge-mode wording where the generic suffix would be wrong. */
+const BRIDGE_DESCRIPTION_SUFFIXES = {
+  portfolio_rollup: ' Bridge mode: each project\'s PERT and EVM numbers come from PocketPMO\'s hosted service; the portfolio sums and the CPI/SPI of those sums are taken locally. Results are flat (no `result` field); a project whose hosted call failed carries `pertError` or `evmError`.',
+  monte_carlo: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. Iterations default to 2000 and are kept within 100 and PMO_MAX_ITERATIONS (at most 50000); targets within PMO_MAX_TARGETS (at most 100). A moved value is listed in `issues`.',
+  calibration_history: ' Bridge mode: with `projectId` the calibration is calculated by PocketPMO\'s hosted service (result under `result`); without it, the projects directory is listed locally.',
+};
+const bridgeDescription = (t) => t.description + (BRIDGE_DESCRIPTION_SUFFIXES[t.name] ?? PROJECT_DESCRIPTION_SUFFIX);
+
+function mapOrFail(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof MappingError) throw new DomainError(e.message);
+    throw e;
+  }
+}
+
+// Hosted failures that are not about one project's data: a portfolio roll-up
+// stops at the first of these instead of trying every project.
+const SYSTEMIC_HOSTED_ERRORS = new Set(['UNAUTHORIZED', 'NOT_ENTITLED', 'INSUFFICIENT_SCOPE', 'TRANSPORT', 'RATE_LIMITED', 'SESSION_EXPIRED', 'PROTOCOL', 'BAD_RESPONSE', 'CONFIG', 'SERVICE_UNAVAILABLE', 'ENGINE_TIMEOUT', 'ERROR', 'HOSTED_ERROR']);
+
+function hostedProjectHandlers(client) {
+  const call = async (name, input, { signal, ids } = {}) => {
+    try {
+      return await client.callTool(name, { organization_id: client.organizationId, ...input }, { signal });
+    } catch (e) {
+      // notifications/cancelled: no reply at all (serve() drops this error).
+      if (signal?.aborted) throw new MonteCarloCancelledError();
+      // A cycle names the export's own task ids, not the wire aliases.
+      if (ids?.aliased && e instanceof HostedError && Array.isArray(e.data?.cycle)) {
+        e.data = { ...e.data, cycle: e.data.cycle.map((id) => ids.local(id)) };
+      }
+      const err = new DomainError(describeHostedError(e));
+      // A failure of the whole service (key, plan, network), not of one request.
+      err.systemic = !(e instanceof HostedError) || SYSTEMIC_HOSTED_ERRORS.has(e.errorName);
+      throw err;
+    }
+  };
+  const envelope = (p, result, issues = []) => ({ project: p.name, source: 'pocketpmo', result, issues, read_only: true });
+  return {
+    async pert_estimate(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => pertInput(p));
+      if (args.targetDuration !== undefined) {
+        const target = typeof args.targetDuration === 'number' ? args.targetDuration : NaN;
+        if (!Number.isFinite(target) || target < 0) {
+          throw new DomainError("invalid parameter 'targetDuration': expected a number >= 0");
+        }
+        input.target_duration_days = target;
+      }
+      return envelope(p, localizeIds(await call('compute_pert', input, { ids }), ids), issues);
+    },
+    async critical_path(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => criticalPathInput(p));
+      return envelope(p, localizeIds(await call('compute_critical_path', input, { ids }), ids), issues);
+    },
+    async evm_metrics(args) {
+      const p = loadOrFail(args.project);
+      const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
+      const { input } = mapOrFail(() => evmInput(p, statusDate));
+      return envelope(p, await call('compute_evm', input));
+    },
+    async risk_register(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => risksInput(p));
+      return envelope(p, localizeIds(await call('score_risks', input), ids), issues);
+    },
+    async monte_carlo(args, context) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => simulateInput(p, {
+        // Seed 42 when omitted, as the local tool: repeated runs give the same numbers.
+        iterations: args.iterations, seed: args.seed ?? 42, targets: args.targets,
+        maxIterations: maxIterations(), maxTargets: maxTargets(),
+      }));
+      return envelope(p, localizeCriticality(await call('simulate_schedule', input, { signal: context?.signal, ids }), ids), issues);
+    },
+    async portfolio_rollup(args) {
+      // Per-project numbers come from PocketPMO; only the portfolio sums and
+      // the CPI/SPI ratios of those sums are taken here.
+      const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
+      const mapped = [];
+      const skipped = [];
+      const seen = new Set();
+      const { skippedFiles, failedFiles, warnings, fatal } = loadAllProjects((project, file) => {
+        const { key, label } = projectKeyAndLabel(project, file);
+        if (seen.has(key)) {
+          skipped.push({ project: label, file, reason: 'duplicate id; first occurrence analyzed' });
+          return;
+        }
+        const name = displayString(project.name || label);
+        const entry = { name, file };
+        try { ({ input: entry.pert, ids: entry.pertIds, issues: entry.pertIssues } = pertInput(project)); } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        // The id is reserved only by a file that can be analyzed, as in the
+        // local roll-up: an unusable first file does not hide a usable duplicate.
+        if (entry.pert || entry.evm) seen.add(key);
+        mapped.push(entry);
+      });
+      if (fatal) throw new DomainError(fatal);
+      if (!mapped.length) throw noProjectsError(skippedFiles, failedFiles);
+      let exp = 0; let vari = 0; let pertCount = 0; let bac = 0; let pv = 0; let ev = 0; let ac = 0; let evmCount = 0;
+      const projects = [];
+      for (const m of mapped) {
+        const row = { project: m.name, file: m.file, pert: null, evm: null };
+        // As the local roll-up: how many declared dependency semantics were
+        // sent as finish-to-start or left out, with the details.
+        if (m.pertIssues?.length) {
+          row.dependencyWarnings = m.pertIssues.length;
+          row.issues = m.pertIssues;
+        }
+        // A failed hosted call is recorded on its row; the other projects still count.
+        if (m.pert) {
+          try {
+            const r = await call('compute_pert', m.pert, { ids: m.pertIds });
+            row.pert = { expected: r.tasks.reduce((t, x) => t + x.expected_days, 0), variance: r.tasks.reduce((t, x) => t + x.variance, 0) };
+            exp += row.pert.expected; vari += row.pert.variance; pertCount += 1;
+          } catch (e) {
+            if (!(e instanceof DomainError) || e.systemic) throw e;
+            row.pertError = e.message;
+          }
+        } else row.pertSkipReason = m.pertSkip;
+        if (m.evm) {
+          try {
+            const r = await call('compute_evm', m.evm);
+            row.evm = { pv: r.metrics.pv, ev: r.metrics.ev, ac: r.metrics.ac, bac: r.metrics.bac ?? 0, rag_status: r.rag_status };
+            pv += row.evm.pv; ev += row.evm.ev; ac += row.evm.ac; bac += row.evm.bac; evmCount += 1;
+          } catch (e) {
+            if (!(e instanceof DomainError) || e.systemic) throw e;
+            row.evmError = e.message;
+          }
+        } else row.evmSkipReason = m.evmSkip;
+        projects.push(row);
+      }
+      // Every attempted project failed: report it as the tool's error, as the other bridged tools do.
+      const firstError = projects.map((p) => p.pertError || p.evmError).find(Boolean);
+      if (firstError && !pertCount && !evmCount) throw new DomainError(firstError);
+      return {
+        source: 'pocketpmo',
+        pert: pertCount ? { projectCount: pertCount, totalExpected: round2(exp), totalVariance: round2(vari), totalStdDev: round2(Math.sqrt(vari)) } : null,
+        evm: evmCount ? { projectCount: evmCount, budgetAtComplete: round2(bac), plannedValue: round2(pv), earnedValue: round2(ev), actualCost: round2(ac), cpi: ac > 0 ? round4(ev / ac) : null, spi: pv > 0 ? round4(ev / pv) : null } : null,
+        projects,
+        projectCount: mapped.length,
+        loadSkipped: skipped,
+        warnings,
+        read_only: true,
+      };
+    },
+    async calibration_history(args) {
+      // Discovery across the projects directory lists files: no maths, stays local.
+      if (args.projectId === undefined || args.projectId === null) return LOCAL_HANDLERS.calibration_history(args);
+      const p = loadOrFail(args.projectId, 'projectId');
+      const { input, issues } = calibrationInput(p);
+      return envelope(p, await call('compute_calibration', input), issues);
+    }
+  };
+}
+
+function hostedComputeHandlers(client) {
+  return Object.fromEntries(
+    HOSTED_TOOLS.map((t) => [
+      t.name,
+      async (args) => {
+        try {
+          return await client.callTool(t.name, { ...args, organization_id: args.organization_id ?? client.organizationId });
+        } catch (e) {
+          throw new DomainError(describeHostedError(e));
+        }
+      }
+    ])
+  );
+}
+
+function legacyHandlers(extraNotice) {
+  const notice = extraNotice ? `${LEGACY_NOTICE} ${extraNotice}` : LEGACY_NOTICE;
+  const wrapped = { ...LOCAL_HANDLERS };
+  for (const name of BRIDGED_PROJECT_TOOLS) {
+    const local = LOCAL_HANDLERS[name];
+    wrapped[name] = (args, context) => {
+      const out = local(args, context);
+      // monte_carlo with a request context answers with a promise.
+      return out && typeof out.then === 'function' ? out.then((v) => ({ ...v, notice })) : { ...out, notice };
+    };
+  }
+  return wrapped;
+}
+
+/**
+ * Build the tool surface for an environment. Without PPMO_API_KEY the
+ * local (legacy) calculators answer; with it, the bridge forwards to
+ * PocketPMO. A broken bridge configuration never falls back silently: the
+ * calculation tools report it in their notice and on stderr.
+ */
+export function buildToolSurface({ env = process.env, fetchImpl, sleep, log = (m) => console.error(m) } = {}) {
+  let config = null;
+  let configError = null;
+  try {
+    config = bridgeConfig(env);
+  } catch (e) {
+    configError = e.message;
+  }
+  if (!config) {
+    if (configError) log(`pocketpmo-mcp: PocketPMO bridge not started: ${configError}. Using the deprecated local calculators.`);
+    return {
+      mode: 'legacy',
+      handlers: legacyHandlers(configError ? `The PocketPMO bridge is not configured correctly: ${configError}.` : ''),
+      tools: LOCAL_TOOLS
+    };
+  }
+  const client = createHostedClient({ config, fetchImpl, sleep, clientInfo: SERVER_INFO });
+  const tools = [
+    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: bridgeDescription(t) } : t)),
+    ...HOSTED_TOOLS
+  ];
+  return {
+    mode: 'bridge',
+    handlers: { ...LOCAL_HANDLERS, ...hostedProjectHandlers(client), ...hostedComputeHandlers(client) },
+    tools
+  };
+}
+
+const SURFACE = buildToolSurface();
+const HANDLERS = SURFACE.handlers;
+const TOOLS = SURFACE.tools;
+
+// ---------------------------------------------------------------------------
 // JSON-RPC framing
 // ---------------------------------------------------------------------------
 
-function textResult(payload) {
+function textResult(payload, { structured = false } = {}) {
   // §4.2: machine-readable payloads ship COMPACT — pretty-printing was
   // pure response bloat for JSON consumers (every MCP client parses this
-  // text as JSON; indentation helps no one).
-  return { content: [{ type: 'text', text: JSON.stringify(payload) }], isError: false };
+  // text as JSON; indentation helps no one). Tools that declare an
+  // outputSchema (the hosted compute tools) also return structuredContent.
+  return {
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
+    ...(structured ? { structuredContent: payload } : {}),
+    isError: false,
+  };
+}
+
+/** Required arguments, following a top-level $ref (hosted descriptors) to its def. */
+function requiredArgs(tool) {
+  const schema = tool?.inputSchema;
+  if (!schema) return [];
+  let root = schema;
+  for (let hops = 0; root?.$ref && hops < 5; hops += 1) root = schema.$defs?.[root.$ref.split('/').pop()];
+  // organization_id is filled from the bridge configuration.
+  return [...new Set([...(schema.required ?? []), ...(root?.required ?? [])])].filter((k) => k !== 'organization_id');
 }
 
 function errorResult(message) {
   return { content: [{ type: 'text', text: message }], isError: true };
 }
 
-export function handleRequest(request, handlers = HANDLERS, context = null) {
+export function handleRequest(request, handlers = HANDLERS, context = null, tools = TOOLS) {
   if (!request || typeof request !== 'object') {
     return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request: expected an object' } };
   }
@@ -616,7 +880,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
   if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
   if (typeof method === 'string' && method.startsWith('notifications/')) return null;
   if (method === 'tools/list') {
-    return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+    return { jsonrpc: '2.0', id, result: { tools } };
   }
   if (method === 'tools/call') {
     const params = request.params ?? {};
@@ -635,11 +899,12 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
     // the schema for validation; without this gate the contract is
     // one-sided and a missing required param fails deep inside a handler
     // with a less helpful error.
-    const tool = TOOLS.find((t) => t.name === params.name);
+    const tool = tools.find((t) => t.name === params.name);
+    if (params.arguments !== undefined && params.arguments !== null && (typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
+      return { jsonrpc: '2.0', id, error: { code: -32602, message: 'invalid params: arguments must be an object' } };
+    }
     const args = params.arguments ?? {};
-    const missing = ((tool && tool.inputSchema.required) || []).filter(
-      (k) => args[k] === undefined
-    );
+    const missing = requiredArgs(tool).filter((k) => args[k] === undefined);
     if (missing.length) {
       return {
         jsonrpc: '2.0',
@@ -655,7 +920,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
       // serve() tracks the promise so notifications/cancelled can reach it.
       if (value && typeof value.then === 'function') {
         return value.then(
-          (payload) => ({ jsonrpc: '2.0', id, result: textResult(payload) }),
+          (payload) => ({ jsonrpc: '2.0', id, result: textResult(payload, { structured: Boolean(tool?.outputSchema) }) }),
           (error) => {
             // Cancellation propagates: serve() owns the "no response" side
             // of the MCP cancellation contract.
@@ -668,7 +933,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
           }
         );
       }
-      return { jsonrpc: '2.0', id, result: textResult(value) };
+      return { jsonrpc: '2.0', id, result: textResult(value, { structured: Boolean(tool?.outputSchema) }) };
     } catch (error) {
       // §8.2: expected domain errors keep their safe operator-facing
       // messages; anything else is an internal bug — full detail to stderr
@@ -684,7 +949,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
   return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } };
 }
 
-export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
+export function serve({ stdin = process.stdin, stdout = process.stdout, surface = SURFACE } = {}) {
   const rl = createInterface({ input: stdin, terminal: false });
   // Backpressure (review batch 5): when stdout's kernel buffer is full,
   // Response writes are chained so responses stay IN ORDER: the next
@@ -744,12 +1009,16 @@ export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
   // inline stdout.write overtakes responses to requests the server
   // received EARLIER (cubic round 2 verified this against the real
   // serve()). Reading resumes when the backlog drains below the cap.
-  const respond = (id, payload) => {
-    if (pending >= MAX_PENDING) {
-      rl.pause();
-      return;
+  // `reserved`: the slot was taken when the async call was admitted, so its
+  // reply is always written (never dropped by the cap it was admitted under).
+  const respond = (id, payload, { reserved = false } = {}) => {
+    if (!reserved) {
+      if (pending >= MAX_PENDING) {
+        rl.pause();
+        return;
+      }
+      pending++;
     }
-    pending++;
     tail = tail.then(() => writeResponse(payload));
   };
   // §4.2: input-line cap, read dynamically (env-tunable per use — the same
@@ -820,6 +1089,12 @@ export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
       respond(null, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request: expected an object' } });
       return;
     }
+    // Enforce MAX_PENDING before dispatching async calls (rl.pause does not
+    // stop already-buffered lines from firing in the same chunk).
+    if (!(typeof request.method === 'string' && request.method.startsWith('notifications/')) && pending >= MAX_PENDING) {
+      rl.pause();
+      return;
+    }
     const isMonteCarlo =
       request.method === 'tools/call' &&
       request.params?.name === 'monte_carlo';
@@ -877,25 +1152,34 @@ export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
         inflight.delete(inflightKey);
       }
     };
-    const response = handleRequest(request, HANDLERS, context);
+    const response = handleRequest(request, surface.handlers, context, surface.tools);
     if (response && typeof response.then === 'function') {
       const rid = request.id;
+      // Reserve the reply's output slot now (CodeRabbit round 1): an admitted
+      // async call (monte carlo or a hosted bridge call) always gets its reply.
+      pending++;
+      if (pending >= MAX_PENDING) rl.pause();
       const tracked = response.then(
         (res) => {
           releaseInflight();
-          respond(rid, res);
+          respond(rid, res, { reserved: true });
         },
         (error) => {
           releaseInflight();
           // MCP cancellation contract: the receiver SHOULD NOT send a
           // response for a cancelled request — the client asked to stop.
-          if (error instanceof MonteCarloCancelledError) return;
+          if (error instanceof MonteCarloCancelledError) {
+            // No reply: hand the reserved slot back.
+            pending--;
+            if (pending < MAX_PENDING && !inputClosed) rl.resume();
+            return;
+          }
           console.error(`pocketpmo-mcp: internal error in tool '${request.params?.name}':`, error);
           respond(rid, {
             jsonrpc: '2.0',
             id: rid,
             result: errorResult('internal tool error; see server logs')
-          });
+          }, { reserved: true });
         }
       );
       // Remove-after-settle keeps the set bounded on a long-lived server;
@@ -942,6 +1226,12 @@ const isDirectRun =
   process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1].endsWith('pocketpmo-mcp'));
 
 if (isDirectRun) {
+  // Only when no key was given: a set but unusable key is already reported by buildToolSurface.
+  if (SURFACE.mode === 'legacy' && !String(process.env.PPMO_API_KEY ?? '').trim()) {
+    console.error(
+      "pocketpmo-mcp: no PPMO_API_KEY, so PERT, CPM, EVM and risk scoring use the deprecated local calculators. Version 2.0 runs them on PocketPMO's hosted service (paid plans)."
+    );
+  }
   const rl = serve();
   // Keep the process alive on stdio; exit only after every queued response
   // has actually been written (process.exit here would truncate whatever is

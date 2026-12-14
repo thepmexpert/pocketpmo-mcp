@@ -1,0 +1,65 @@
+{
+  "type": "Capabilities",
+  "value": {
+    "contract_version": "1.7.0",
+    "organization_id": "org_acme",
+    "verification_entitled": true,
+    "plan_tier": "team",
+    "verifications_remaining": 40,
+    "supported_country_codes": [
+      "IE",
+      "US"
+    ],
+    "tools": [
+      "get_capabilities",
+      "verify_project",
+      "reverify_with_mitigations",
+      "get_verification",
+      "list_projects",
+      "get_project_latest"
+    ],
+    "web_app_base_url": "https://pocketpmo.com",
+    "key_scopes": [
+      "read",
+      "verify"
+    ],
+    "tool_groups": {
+      "verification": {
+        "entitled": true,
+        "tools": [
+          "get_capabilities",
+          "verify_project"
+        ]
+      },
+      "compute": {
+        "entitled": true,
+        "tools": [
+          "compute_pert",
+          "validate_plan"
+        ]
+      },
+      "project_read": {
+        "entitled": true,
+        "tools": [
+          "get_health"
+        ],
+        "limits": {
+          "max_page_size": 100,
+          "linked_projects": 3
+        }
+      },
+      "project_write": {
+        "entitled": false,
+        "tools": [
+          "record_progress"
+        ]
+      },
+      "events": {
+        "entitled": true,
+        "tools": [
+          "list_events"
+        ]
+      }
+    }
+  }
+}

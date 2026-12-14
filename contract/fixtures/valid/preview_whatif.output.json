@@ -1,0 +1,27 @@
+{
+  "type": "PreviewWhatIfResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "baseline_verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90",
+    "method": "pert_expected_cpm",
+    "baseline": {
+      "expected_duration_days": 20.5,
+      "expected_risk_days": 3,
+      "critical_path": [
+        "wp-1",
+        "wp-2"
+      ]
+    },
+    "preview": {
+      "expected_duration_days": 18.5,
+      "expected_risk_days": 3,
+      "critical_path": [
+        "wp-1",
+        "wp-2"
+      ]
+    },
+    "expected_duration_delta_days": -2,
+    "expected_risk_delta_days": 0,
+    "mitigations_applied": 1
+  }
+}

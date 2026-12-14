@@ -1,0 +1,35 @@
+{
+  "type": "ComputeCriticalPathInput",
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": [
+      {
+        "id": "a",
+        "duration_days": 3,
+        "dependencies": []
+      },
+      {
+        "id": "b",
+        "duration_days": 5,
+        "dependencies": [
+          "a"
+        ]
+      },
+      {
+        "id": "c",
+        "duration_days": 2,
+        "dependencies": [
+          "a"
+        ]
+      },
+      {
+        "id": "d",
+        "duration_days": 4,
+        "dependencies": [
+          "b",
+          "c"
+        ]
+      }
+    ]
+  }
+}

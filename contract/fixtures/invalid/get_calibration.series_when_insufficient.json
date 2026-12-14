@@ -1,0 +1,22 @@
+{
+  "type": "GetCalibrationResult",
+  "expect": [
+    {
+      "path": "/series",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "status": "insufficient_data",
+    "usable_count": 1,
+    "nudges": [],
+    "series": {}
+  }
+}

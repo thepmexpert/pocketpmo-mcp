@@ -1,0 +1,34 @@
+{
+  "type": "GetHealthResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "rag_status": "amber",
+    "rag_summary": "Project status is Amber.",
+    "cpi": 0.95,
+    "spi": 0.9,
+    "notify": false,
+    "vitals": [
+      {
+        "metric_id": "decision_velocity",
+        "name": "Decision velocity",
+        "week_id": "2027-W09",
+        "actual": 2,
+        "goal": 5,
+        "status": "off_track",
+        "off_track_streak": 2
+      }
+    ],
+    "forecast_drift": {
+      "previous_p80": "2027-06-20",
+      "current_p80": "2027-06-30",
+      "drift_days": 8,
+      "summary": "P80 moved 8 working days later."
+    }
+  }
+}

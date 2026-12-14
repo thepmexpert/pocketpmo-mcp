@@ -1,0 +1,40 @@
+{
+  "type": "GetRiskRegisterResult",
+  "expect": [
+    {
+      "path": "/risks/0/level",
+      "rule": "const"
+    }
+  ],
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "risks": [
+      {
+        "id": "r1",
+        "name": "Vendor delay",
+        "probability": 4,
+        "impact": 4,
+        "score": 16,
+        "level": "low",
+        "status": "open",
+        "owner": "Ops",
+        "mitigation": null,
+        "next_review_date": null
+      }
+    ],
+    "counts": {
+      "critical": 1,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    },
+    "next_cursor": null,
+    "total": 1
+  }
+}

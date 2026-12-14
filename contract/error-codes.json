@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.3.0",
+  "contract_version": "1.7.0",
   "errors": [
     {
       "code": -32001,
@@ -32,7 +32,7 @@
     {
       "code": -32005,
       "name": "NOT_ENTITLED",
-      "message": "This organization is not licensed for PocketPMO verification",
+      "message": "This organization's PocketPMO plan does not include this feature",
       "retryable": false,
       "user_action": "upgrade"
     },
@@ -47,6 +47,34 @@
       "code": -32007,
       "name": "VERIFICATION_NOT_FOUND",
       "message": "No verification with that id for this organization",
+      "retryable": false,
+      "user_action": "none"
+    },
+    {
+      "code": -32008,
+      "name": "WBS_CONFLICT",
+      "message": "The project's WBS changed since this what-if was computed",
+      "retryable": false,
+      "user_action": "refresh"
+    },
+    {
+      "code": -32009,
+      "name": "PROJECT_NOT_LINKED",
+      "message": "This project is not shared with this channel",
+      "retryable": false,
+      "user_action": "link_project"
+    },
+    {
+      "code": -32010,
+      "name": "INSUFFICIENT_SCOPE",
+      "message": "The PocketPMO credential does not allow this operation",
+      "retryable": false,
+      "user_action": "reconnect"
+    },
+    {
+      "code": -32011,
+      "name": "CHANGE_NOT_FOUND",
+      "message": "No change with that id for this organization",
       "retryable": false,
       "user_action": "none"
     },

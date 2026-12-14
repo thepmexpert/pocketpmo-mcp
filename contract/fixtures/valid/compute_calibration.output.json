@@ -1,0 +1,13 @@
+{
+  "type": "ComputeCalibrationResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "status": "insufficient_data",
+    "usable_count": 1,
+    "resolved_count": 1,
+    "open_count": 1,
+    "excluded_count": 0,
+    "needed_min": 3,
+    "reason": "Only 1 of 3 required resolved entries have an actual finish date."
+  }
+}

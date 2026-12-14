@@ -1,0 +1,13 @@
+{
+  "type": "EstimateRomInput",
+  "value": {
+    "organization_id": "org_acme",
+    "solve_for": "effort",
+    "developers": 4,
+    "months": 6,
+    "adjustments": {
+      "contingency_pct": 15,
+      "methodology": "Agile"
+    }
+  }
+}

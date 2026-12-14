@@ -1,0 +1,10 @@
+{
+  "type": "RequestProjectLinkInput",
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "C0123ABCD",
+    "project_name": "Northgate Platform Migration",
+    "requested_by": "U0123ABCD",
+    "idempotency_key": "link-req-1"
+  }
+}

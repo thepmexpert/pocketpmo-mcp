@@ -1,0 +1,24 @@
+{
+  "type": "ChanceOfDateInput",
+  "expect": [
+    {
+      "path": "",
+      "rule": "required"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "tasks": [
+      {
+        "id": "a",
+        "estimate": {
+          "optimistic": 1,
+          "most_likely": 2,
+          "pessimistic": 4
+        },
+        "dependencies": []
+      }
+    ],
+    "date": "2027-06-30"
+  }
+}

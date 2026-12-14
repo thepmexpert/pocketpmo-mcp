@@ -15,6 +15,9 @@ export const SCHEMA = deepFreeze(
 export const TYPE_NAMES = Object.freeze(Object.keys(SCHEMA.$defs));
 
 export const MAX_ISSUES = 100;
+/** WbsNode nesting the validator accepts; deeper is a max_depth issue. */
+const MAX_WBS_DEPTH = 64;
+const MAX_REF_DEPTH = 256;
 export const VALIDATION_RULES = Object.freeze([...SCHEMA.$defs.ValidationIssue.properties.rule.enum]);
 const RULES = new Set(VALIDATION_RULES);
 
@@ -85,8 +88,23 @@ function check(schema, value, path, ctx) {
 
   if (schema.$ref) {
     const name = defName(schema.$ref);
+    // Recursive defs (WbsNode.children) are bounded, so a deep chain is a
+    // validation issue, never a stack overflow.
+    const depth = (ctx.depth ?? 0) + 1;
+    const wbsDepth = (ctx.wbsDepth ?? 0) + (name === 'WbsNode' ? 1 : 0);
+    if (wbsDepth > MAX_WBS_DEPTH || depth > MAX_REF_DEPTH) {
+      report(ctx, path, 'max_depth', `nests deeper than ${wbsDepth > MAX_WBS_DEPTH ? `${MAX_WBS_DEPTH} WBS levels` : `${MAX_REF_DEPTH} levels`}`);
+      return;
+    }
+    const saved = [ctx.depth, ctx.wbsDepth];
+    ctx.depth = depth;
+    ctx.wbsDepth = wbsDepth;
     const before = ctx.issues.length;
-    check(SCHEMA.$defs[name], value, path, ctx);
+    try {
+      check(SCHEMA.$defs[name], value, path, ctx);
+    } finally {
+      [ctx.depth, ctx.wbsDepth] = saved;
+    }
     if (ctx.issues.length === before) ctx.visits.push({ name, value, path });
   }
 
@@ -194,12 +212,60 @@ function check(schema, value, path, ctx) {
 
 const ORDERED_PERCENTILES = [10, 50, 80, 90];
 
+
+const riskLevel = (score) => (score >= 16 ? 'critical' : score >= 10 ? 'high' : score >= 6 ? 'medium' : 'low');
+
+/** score = probability x impact, level from the score, highest score first (ties allowed). Returns the level tally. */
+function scoredRisks(risks, basePath, ctx) {
+  const levels = { critical: 0, high: 0, medium: 0, low: 0 };
+  risks.forEach((risk, i) => {
+    const score = risk.probability * risk.impact;
+    if (risk.score !== score) report(ctx, `${basePath}/${i}/score`, 'const', 'must equal probability x impact');
+    const level = riskLevel(score);
+    if (risk.level !== level) report(ctx, `${basePath}/${i}/level`, 'const', 'must match the score (critical >= 16, high >= 10, medium >= 6, else low)');
+    // Counts describe the rows as listed: tally each row's own level.
+    if (Object.hasOwn(levels, risk.level)) levels[risk.level] += 1;
+    if (i > 0 && risk.score > risks[i - 1].score) report(ctx, `${basePath}/${i}/score`, 'sort_order', 'risks must be listed highest score first');
+  });
+  return levels;
+}
+
 function uniqueIds(items, basePath, ctx, field = 'id') {
   const seen = new Set();
   items.forEach((item, i) => {
     if (seen.has(item[field])) report(ctx, `${basePath}/${i}/${field}`, 'unique_id', 'duplicates an earlier id');
     seen.add(item[field]);
   });
+}
+
+// A task list: ids unique, every dependency names a task in the same list.
+function taskSet(tasks, basePath, ctx) {
+  uniqueIds(tasks, basePath, ctx);
+  const ids = new Set(tasks.map((t) => t.id));
+  tasks.forEach((t, i) => t.dependencies.forEach((dep, j) => {
+    if (!ids.has(dep)) report(ctx, `${basePath}/${i}/dependencies/${j}`, 'unknown_reference', 'is not a task id in this list');
+  }));
+}
+
+// Tasks inline or from a stored verification (1.4.0): exactly one source.
+function taskSource(x, path, ctx, { calendar = false } = {}) {
+  if (x.tasks === undefined && x.verification_id === undefined) {
+    report(ctx, path, 'required', 'requires one of tasks or verification_id');
+    return;
+  }
+  if (x.tasks !== undefined && x.verification_id !== undefined) {
+    report(ctx, `${path}/verification_id`, 'not_allowed', 'must be omitted when tasks is given');
+    return;
+  }
+  if (x.tasks !== undefined) {
+    taskSet(x.tasks, `${path}/tasks`, ctx);
+    if (calendar && x.calendar === undefined) report(ctx, path, 'required', 'missing required property "calendar"');
+  }
+}
+
+// Optional fields that only make sense together with another field.
+function onlyWith(x, path, ctx, field, other, message) {
+  if (x[field] !== undefined && x[other] === undefined) report(ctx, `${path}/${field}`, 'not_allowed', message);
 }
 
 function checkResult(r, path, ctx) {
@@ -372,9 +438,168 @@ const SEMANTICS = {
   StoredVerification: checkResult,
 
   Capabilities(c, path, ctx) {
+    // Capabilities.tools is limited to VerificationToolName by the schema
+    // (1.3.0 clients reject unknown names there; newer groups go in tool_groups).
     if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {
       report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when verification is not entitled or the quota is used up');
+    } else if (c.tool_groups?.compute?.entitled === false && c.upgrade_url === undefined) {
+      report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when compute tools are not entitled');
     }
+  },
+
+  // ---- 1.4.0 compute tools ----------------------------------------------
+  ComputePertInput(x, path, ctx) {
+    taskSource(x, path, ctx);
+  },
+
+  ComputePertResult(r, path, ctx) {
+    if (r.completion_probability !== undefined && r.target_duration_days === undefined) {
+      report(ctx, `${path}/completion_probability`, 'requires_target', 'requires target_duration_days');
+    }
+  },
+
+  ComputeCriticalPathInput(x, path, ctx) {
+    taskSource(x, path, ctx);
+  },
+
+  EvmMilestoneBasis(b, path, ctx) {
+    if (b.planned_finish_date < b.start_date) {
+      report(ctx, `${path}/planned_finish_date`, 'date_order', 'must not be before start_date');
+    }
+  },
+
+  ComputeEvmInput(x, path, ctx) {
+    if (x.figures === undefined && x.milestone_basis === undefined) {
+      report(ctx, path, 'required', 'requires one of figures or milestone_basis');
+    } else if (x.figures !== undefined && x.milestone_basis !== undefined) {
+      report(ctx, `${path}/milestone_basis`, 'not_allowed', 'must be omitted when figures is given');
+    } else if (x.milestone_basis !== undefined && x.status_date === undefined) {
+      report(ctx, path, 'required', 'missing required property "status_date"');
+    }
+    onlyWith(x, path, ctx, 'expenses', 'milestone_basis', 'is only allowed with milestone_basis');
+  },
+
+  ValidatePlanResult(r, path, ctx) {
+    if (r.valid !== (r.issues.length === 0)) report(ctx, `${path}/valid`, 'const', 'must be true exactly when issues is empty');
+  },
+
+  ScaleTemplateWbsInput(x, path, ctx) {
+    if (x.template_id === undefined && x.template_wbs === undefined) {
+      report(ctx, path, 'required', 'requires one of template_id or template_wbs');
+    } else if (x.template_id !== undefined && x.template_wbs !== undefined) {
+      report(ctx, `${path}/template_wbs`, 'not_allowed', 'must be omitted when template_id is given');
+    }
+  },
+
+  // ---- 1.5.0 project reads ------------------------------------------------
+  GetCalibrationResult(r, path, ctx) {
+    if (r.series !== undefined && r.status !== 'ready') report(ctx, `${path}/series`, 'not_allowed', 'is only reported when status is ready');
+  },
+
+  // ---- 1.6.0 approval-gated writes ----------------------------------------
+  RecordProgressInput(x, path, ctx) {
+    if (!(x.milestones?.length) && !(x.expenses?.length)) report(ctx, path, 'required', 'requires at least one milestone or expense');
+    if (x.milestones) uniqueIds(x.milestones, `${path}/milestones`, ctx, 'milestone_id');
+  },
+
+  UpdateRiskInput(x, path, ctx) {
+    if (x.status === undefined && x.probability === undefined && x.impact === undefined) {
+      report(ctx, path, 'required', 'requires at least one of status, probability or impact');
+    }
+  },
+
+  WbsLeafEstimate(e, path, ctx) {
+    if (!(e.optimistic <= e.most_likely && e.most_likely <= e.pessimistic)) {
+      report(ctx, path, 'estimate_order', 'must satisfy optimistic <= most_likely <= pessimistic');
+    }
+  },
+
+  CommitWhatIfInput(x, path, ctx) {
+    uniqueIds(x.patches, `${path}/patches`, ctx, 'wbs_code');
+    uniqueIds(x.expected, `${path}/expected`, ctx, 'wbs_code');
+    const expected = new Set(x.expected.map((e) => e.wbs_code));
+    x.patches.forEach((patch, i) => {
+      if (!expected.has(patch.wbs_code)) report(ctx, `${path}/patches/${i}/wbs_code`, 'unknown_reference', 'has no entry in expected');
+    });
+  },
+
+  SaveStatusReportInput(x, path, ctx) {
+    if (x.finish_p50 !== undefined && x.finish_p90 !== undefined && x.finish_p90 < x.finish_p50) {
+      report(ctx, `${path}/finish_p90`, 'date_order', 'must not be before finish_p50');
+    }
+  },
+
+  ChangeReceipt(r, path, ctx) {
+    if (r.applied_at !== undefined && r.status !== 'applied') report(ctx, `${path}/applied_at`, 'not_allowed', 'is only reported when status is applied');
+    if (r.rejection_reason !== undefined && r.status !== 'rejected') report(ctx, `${path}/rejection_reason`, 'not_allowed', 'is only reported when status is rejected');
+  },
+
+  ScoreRisksInput(x, path, ctx) {
+    uniqueIds(x.risks, `${path}/risks`, ctx);
+  },
+
+  ScoreRisksResult(r, path, ctx) {
+    const levels = scoredRisks(r.risks, `${path}/risks`, ctx);
+    // Every risk is listed, so the counts must tally with the rows.
+    for (const level of Object.keys(levels)) {
+      if (r.counts[level] !== levels[level]) report(ctx, `${path}/counts/${level}`, 'const', `must equal the number of ${level} risks listed (${levels[level]})`);
+    }
+  },
+
+  GetRiskRegisterResult(r, path, ctx) {
+    // A page: the counts cover every risk, so only the rows are checked.
+    scoredRisks(r.risks, `${path}/risks`, ctx);
+  },
+
+  ChanceOfDateResult(r, path, ctx) {
+    if (r.date_passed && r.chance_pct !== null) report(ctx, `${path}/chance_pct`, 'const', 'must be null when date_passed is true');
+    if (!r.date_passed && r.chance_pct === null) report(ctx, `${path}/chance_pct`, 'type', 'must be a number when the date has not passed');
+  },
+
+  SimulateScheduleInput(x, path, ctx) {
+    taskSource(x, path, ctx);
+  },
+
+  DurationPercentiles(p, path, ctx) {
+    if (p.p50 < p.p10) report(ctx, `${path}/p50`, 'percentile_order', 'p50 must not be below p10');
+    if (p.p80 < p.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be below p50');
+    if (p.p90 < p.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be below p80');
+  },
+
+  ComputeCalibrationResult(r, path, ctx) {
+    if (r.series !== undefined && r.status !== 'ready') report(ctx, `${path}/series`, 'not_allowed', 'is only reported when status is ready');
+  },
+
+  EstimateRomInput(x, path, ctx) {
+    const field = { effort: 'effort_days', developers: 'developers', months: 'months' };
+    const solved = field[x.solve_for];
+    if (x[solved] !== undefined) report(ctx, `${path}/${solved}`, 'not_allowed', 'must be omitted: it is the quantity being solved for');
+    for (const name of Object.values(field)) {
+      if (name !== solved && x[name] === undefined) report(ctx, path, 'required', `missing required property "${name}"`);
+    }
+  },
+
+  ChanceOfDateInput(x, path, ctx) {
+    taskSource(x, path, ctx, { calendar: true });
+  },
+
+  ExplainForecastInput(x, path, ctx) {
+    taskSource(x, path, ctx, { calendar: true });
+  },
+
+  ForecastPercentiles(f, path, ctx) {
+    if (f.p80 < f.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be earlier than p50');
+    if (f.p90 < f.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be earlier than p80');
+  },
+
+  ExplainForecastResult(r, path, ctx) {
+    if (r.target_chance !== undefined && r.target_go_live_date === undefined) {
+      report(ctx, `${path}/target_chance`, 'requires_target', 'requires target_go_live_date');
+    }
+  },
+
+  PreviewWhatIfInput(x, path, ctx) {
+    uniqueIds(x.mitigations, `${path}/mitigations`, ctx);
   },
 
   EntitlementErrorData(d, path, ctx) {

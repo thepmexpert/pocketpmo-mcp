@@ -1,0 +1,108 @@
+{
+  "type": "ExplainForecastResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "forecast": {
+      "p50": "2027-01-26",
+      "p80": "2027-01-27",
+      "p90": "2027-01-28",
+      "p50_days": 14.3,
+      "p80_days": 15.9,
+      "p90_days": 16.8
+    },
+    "target_go_live_date": "2027-02-15",
+    "target_chance": 1,
+    "riskiest_tasks": [
+      {
+        "id": "d",
+        "name": "Task D",
+        "description": "Ranges from 2 days to 8 days (6 days spread)"
+      },
+      {
+        "id": "b",
+        "name": "Task B",
+        "description": "Ranges from 4 days to 9 days (5 days spread)"
+      },
+      {
+        "id": "a",
+        "name": "Task A",
+        "description": "Ranges from 2 days to 6 days (4 days spread)"
+      },
+      {
+        "id": "c",
+        "name": "Task C",
+        "description": "Ranges from 1 day to 3 days (2 days spread)"
+      }
+    ],
+    "schedule_drivers": [
+      {
+        "id": "d",
+        "name": "Task D",
+        "description": "High schedule impact: on the critical path in 100% of runs, with a typical swing of \u00b11.2 days"
+      },
+      {
+        "id": "b",
+        "name": "Task B",
+        "description": "High schedule impact: on the critical path in 100% of runs, with a typical swing of \u00b11.1 days"
+      },
+      {
+        "id": "a",
+        "name": "Task A",
+        "description": "High schedule impact: on the critical path in 100% of runs, with a typical swing of \u00b10.8 days"
+      },
+      {
+        "id": "c",
+        "name": "Task C",
+        "description": "Low schedule impact: rarely on the critical path, typical swing \u00b10.4 days"
+      }
+    ],
+    "critical_path_tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "description": "On the critical path in 100% of simulated runs"
+      },
+      {
+        "id": "b",
+        "name": "Task B",
+        "description": "On the critical path in 100% of simulated runs"
+      },
+      {
+        "id": "d",
+        "name": "Task D",
+        "description": "On the critical path in 100% of simulated runs"
+      }
+    ],
+    "deciding_tasks": [
+      {
+        "id": "a",
+        "name": "Task A",
+        "criticality": 1
+      },
+      {
+        "id": "b",
+        "name": "Task B",
+        "criticality": 1
+      },
+      {
+        "id": "d",
+        "name": "Task D",
+        "criticality": 1
+      }
+    ],
+    "dependency_assumption": "1 task has no predecessors and is treated as parallel; the rest follow a CPM network.",
+    "seed": 42,
+    "iterations": 5000,
+    "resolved_calendar": {
+      "country_code": "US",
+      "source": "country",
+      "weekend_days": [
+        6,
+        7
+      ],
+      "holiday_count": 1,
+      "custom_non_working_day_count": 0,
+      "holidays_available": true
+    }
+  }
+}

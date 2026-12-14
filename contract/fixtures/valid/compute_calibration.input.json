@@ -1,0 +1,21 @@
+{
+  "type": "ComputeCalibrationInput",
+  "value": {
+    "organization_id": "org_acme",
+    "trail": [
+      {
+        "week_id": "2027-W01",
+        "captured_at": "2027-01-08T09:00:00Z",
+        "resolved": true,
+        "actual_finish_date": "2027-03-01",
+        "error_days_vs_defendable": 4,
+        "error_days_vs_promised": 9
+      },
+      {
+        "week_id": "2027-W02",
+        "captured_at": "2027-01-15T09:00:00Z",
+        "resolved": false
+      }
+    ]
+  }
+}

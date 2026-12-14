@@ -1,0 +1,14 @@
+{
+  "type": "EstimateRomResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "solve_for": "effort",
+    "developers": 4,
+    "months": 6,
+    "effort_days": 480,
+    "with_contingency": {
+      "developers": 5,
+      "months": 7
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "type": "ComputeCriticalPathResult",
+  "value": {
+    "contract_version": "1.4.0",
+    "tasks": [
+      {
+        "id": "a",
+        "es": 0,
+        "ef": 3,
+        "ls": 0,
+        "lf": 3,
+        "total_float": 0
+      },
+      {
+        "id": "b",
+        "es": 3,
+        "ef": 8,
+        "ls": 3,
+        "lf": 8,
+        "total_float": 0
+      },
+      {
+        "id": "c",
+        "es": 3,
+        "ef": 5,
+        "ls": 6,
+        "lf": 8,
+        "total_float": 3
+      },
+      {
+        "id": "d",
+        "es": 8,
+        "ef": 12,
+        "ls": 8,
+        "lf": 12,
+        "total_float": 0
+      }
+    ],
+    "critical_path": [
+      "a",
+      "b",
+      "d"
+    ],
+    "project_duration_days": 12
+  }
+}
