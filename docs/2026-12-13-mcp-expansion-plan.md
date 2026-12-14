@@ -216,9 +216,10 @@ These match PRD Phase 2 (`actuals-capture`). Every write carries an
 server-side audit row. Waffle's pack policy requires a human approval click
 for each one. Because a write-scoped key alone cannot prove that a person
 approved, the server never applies a write itself: it queues the change,
-and the project's owner applies it in PocketPMO (one click per change, or
-automatically for a project whose owner turned that on). Keys can be minted
-without the `write` scope.
+and the owner's PocketPMO app applies it. The decision is made in Slack,
+where the team works in real time; the owner sets a **standing rule** once
+per project in Settings, Agent Waffle (see §6.5), not a click per change.
+Keys can be minted without the `write` scope.
 
 - `record_progress`: EVM milestone progress or actual cost entries.
 - `update_risk`: status, probability or impact (`applyRiskStatusUpdate`).
@@ -334,3 +335,45 @@ that decision for them. The convenience of automatic matching comes from
 a **suggestion**: Waffle notices a likely match and offers a one-click
 request, which the app owner approves. The user does almost no work, and
 nothing is shared without consent.
+
+### 6.5 Changes are decided in Slack; Settings holds only the standing rule (2026-12-14)
+
+Owner feedback: real-time work happens in Slack, and people open Settings
+only to administer. A per-change Apply / Reject step in Settings would put
+an admin screen in the middle of everyday work. So:
+
+- The approval in Slack is the decision. Waffle sends the approver as
+  `approved_by`; an approval from outside Slack is refused.
+- The project owner's **standing rule** per project, saved on the project:
+  *Apply automatically* (default) or *Let me review first*. Under the
+  default, any open session of the owner's workspace applies a change
+  within a minute (or at the next launch), with the app's own rules, and
+  acknowledges it. Only projects set to review list changes in Settings.
+- `ChangeReceipt.apply_mode` (`auto` | `owner_review`, contract 1.7.0) lets
+  Waffle tell the thread what happens next. Waffle never says "applied"
+  before PocketPMO does; the `change_applied` / `change_rejected` event comes
+  back to the channel through the events watcher, with PocketPMO's reason
+  when a change was rejected (e.g. the WBS moved on).
+- Applied change ids are recorded on the project, so two open devices
+  apply a change once.
+
+## 7. Implementation status (2026-12-14)
+
+All phases are implemented on `claude/intelligent-cray-2ei143` in the three
+repositories.
+
+| Item | pocketpmo-mcp | cloudpocketpmo | waffle-os |
+|---|---|---|---|
+| A: one engine, A3 parity pin | contract fixtures from the engine | `compute.js` imports app utils; `engineParity.test.js` | vendored fixtures |
+| B: compute tools (1.4.0) | 12 tool descriptors, schemas, semantics | `compute.js` (incl. `validate_plan`, `scale_template_wbs`, `simulate_schedule`, `compute_calibration`), burn rate, `verification_id` refs | `evm_metrics` / `critical_path` routed (B-W2), local tier pinned (B-W2a/c), upgrade hint once per thread (B-W2b), free `preview_whatif` before Re-verify (B-W3) |
+| stdio bridge 1.0 (§6.3) | every calculation bridged, file discovery local | | |
+| C: project reads (1.5.0) | 11 read tools | links, snapshots (D1 0005), read model, owner sharing UI | `pocketpmo_project` tool in six project skills; link requests through approval |
+| D: writes (1.6.0) | 6 write tools, `ChangeReceipt` | outbox, owner's app applies under the standing rule (§6.5) | `pocketpmo_write` action, approval-gated, `approved_by` from the Slack approver |
+| E: events, resources, prompts (1.7.0) | event, resource, prompt descriptors | events derived on push/ack, `list_events`, signed webhooks, `resources/*`, `prompts/*` | events watcher with per-channel cursors runs health reviews |
+| Pulse | | | reads shared projects via `get_portfolio` and per-project reads when connected |
+| Capabilities v2, version negotiation | `tool_groups`, `key_scopes`, `serverInfo.contract_version` | served | tools hidden where the server or plan lacks the group |
+| Observability, scoped keys, docs table | `request_id`, generated tool table | per-tool metrics, scoped and channel-bound keys | |
+
+Deferred by design: removing the stdio server's local calculators is the
+2.0 release (§6.3).
+
