@@ -45,7 +45,7 @@
     ],
     "expected_duration_days": 13.16,
     "std_dev_days": 1.46,
-    "completion_probability": 0.8962,
+    "completion_probability": 0.9,
     "assumes_independent_durations": true
   }
 }
