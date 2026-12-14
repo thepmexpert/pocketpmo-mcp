@@ -236,8 +236,20 @@ describe('bridge mode', () => {
       assert.match(out.text, /Task 1 -> Task 2 -> Task 1/, out.text);
       const roll = await run(bridge(), 'portfolio_rollup', {});
       assert.match(roll.text, /Task 1 -> Task 2 -> Task 1/, roll.text);
+      // Declared SS/lag semantics are counted on the row, as locally.
+      fs.writeFileSync(path.join(dir, 'p.json'), JSON.stringify({
+        id: 'ss', name: 'SS Project', status: 'active',
+        activities: [
+          { id: 'a', name: 'A', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3 },
+          { id: 'b', name: 'B', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3, predecessors: [{ id: 'a', type: 'SS', lag: 1 }] },
+        ],
+      }));
+      answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, tasks: [{ id: 'a', expected_days: 2, variance: 1, std_dev_days: 1, on_critical_path: true }], critical_path: ['a'], expected_duration_days: 2, std_dev_days: 1, assumes_independent_durations: true } });
+      const ss = JSON.parse((await run(bridge(), 'portfolio_rollup', {})).text);
+      assert.equal(ss.projects[0].dependencyWarnings, 1, JSON.stringify(ss.projects[0]));
     } finally {
       process.env.PMO_PROJECTS_DIR = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
