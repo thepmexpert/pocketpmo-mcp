@@ -34,7 +34,8 @@ import {
   validDuration,
   effectivePertTriple,
   validPertOrdering,
-  round2
+  round2,
+  round4
 } from './lib/calculators.js';
 import { createPortfolioFold } from './lib/portfolio.js';
 import {
@@ -257,6 +258,35 @@ function loadOrFail(idOrName, paramName = 'project') {
   return project;
 }
 
+function projectKeyAndLabel(project, file) {
+  try {
+    if (project.id !== null && project.id !== undefined) {
+      const rendered = String(project.id);
+      return {
+        key: `id:${rendered}`,
+        label: typeof project.id === 'string' || typeof project.id === 'number' ? rendered : file,
+      };
+    }
+  } catch {
+    // Non-stringable id (e.g. { toString: null }) falls back to file namespace.
+  }
+  return { key: `file:${file}`, label: file };
+}
+
+function noProjectsError(skippedFiles, failedFiles) {
+  const cap = (files) => {
+    const shown = files.slice(0, 3).join(', ');
+    const rest = files.length - 3;
+    return `${shown}${rest > 0 ? ` (+${rest} more; full list via list_projects)` : ''}`;
+  };
+  const parts = [];
+  if (skippedFiles.length) parts.push(`files skipped (invalid or unreadable): ${cap(skippedFiles)}`);
+  if (failedFiles.length) parts.push(`files not analyzed (internal error): ${cap(failedFiles)}`);
+  return new DomainError(
+    `no project files in the configured projects directory${parts.length ? `; ${parts.join('; ')}` : ''}`
+  );
+}
+
 const LOCAL_HANDLERS = {
   list_projects() {
     const { projects, warnings } = listProjects();
@@ -454,21 +484,7 @@ const LOCAL_HANDLERS = {
       // with id 'y.json' collide with the name-only project in file
       // y.json. Distinct key namespaces keep them distinct; the loader
       // deliberately accepts distinct files that share a name.
-      let key;
-      let label;
-      try {
-        if (project.id !== null && project.id !== undefined) {
-          const rendered = String(project.id);
-          key = `id:${rendered}`;
-          label = typeof project.id === 'string' || typeof project.id === 'number' ? rendered : file;
-        } else {
-          key = `file:${file}`;
-          label = file;
-        }
-      } catch {
-        key = `file:${file}`;
-        label = file;
-      }
+      const { key, label } = projectKeyAndLabel(project, file);
       if (seen.has(key)) {
         // Duplicate ids across files: first occurrence analyzed, later ones
         // reported — first-match-wins must not double-count a project.
@@ -492,27 +508,7 @@ const LOCAL_HANDLERS = {
       // generic diagnostic through instead of misreporting it.
       throw new DomainError(fatal);
     }
-    if (!count) {
-      // Generic prefix (pin-stable) + bounded, accurately-labeled WHY:
-      // cap at 3 per class, overflow points at list_projects, paths stay
-      // server-side. Parse failures and internal analysis failures get
-      // separate, accurate labels (cubic round 4).
-      const cap = (files) => {
-        const shown = files.slice(0, 3).join(', ');
-        const rest = files.length - 3;
-        return `${shown}${rest > 0 ? ` (+${rest} more; full list via list_projects)` : ''}`;
-      };
-      const parts = [];
-      if (skippedFiles.length) {
-        parts.push(`files skipped (invalid or unreadable): ${cap(skippedFiles)}`);
-      }
-      if (failedFiles.length) {
-        parts.push(`files not analyzed (internal error): ${cap(failedFiles)}`);
-      }
-      throw new DomainError(
-        `no project files in the configured projects directory${parts.length ? `; ${parts.join('; ')}` : ''}`
-      );
-    }
+    if (!count) throw noProjectsError(skippedFiles, failedFiles);
     return {
       ...fold.result(),
       projectCount: count,
@@ -693,13 +689,13 @@ function hostedProjectHandlers(client) {
       const mapped = [];
       const skipped = [];
       const seen = new Set();
-      const { warnings, fatal } = loadAllProjects((project, file) => {
-        const key = project.id !== null && project.id !== undefined ? `id:${String(project.id)}` : `file:${file}`;
+      const { skippedFiles, failedFiles, warnings, fatal } = loadAllProjects((project, file) => {
+        const { key, label } = projectKeyAndLabel(project, file);
         if (seen.has(key)) {
-          skipped.push({ project: String(project.id ?? file), file, reason: 'duplicate id; first occurrence analyzed' });
+          skipped.push({ project: label, file, reason: 'duplicate id; first occurrence analyzed' });
           return;
         }
-        const name = displayString(project.name || project.id || file);
+        const name = displayString(project.name || label);
         const entry = { name, file };
         try { ({ input: entry.pert, ids: entry.pertIds, issues: entry.pertIssues } = pertInput(project)); } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
@@ -709,7 +705,7 @@ function hostedProjectHandlers(client) {
         mapped.push(entry);
       });
       if (fatal) throw new DomainError(fatal);
-      if (!mapped.length) throw new DomainError('no project files in the configured projects directory');
+      if (!mapped.length) throw noProjectsError(skippedFiles, failedFiles);
       let exp = 0; let vari = 0; let pertCount = 0; let bac = 0; let pv = 0; let ev = 0; let ac = 0; let evmCount = 0;
       const projects = [];
       for (const m of mapped) {
@@ -746,12 +742,10 @@ function hostedProjectHandlers(client) {
       // Every attempted project failed: report it as the tool's error, as the other bridged tools do.
       const firstError = projects.map((p) => p.pertError || p.evmError).find(Boolean);
       if (firstError && !pertCount && !evmCount) throw new DomainError(firstError);
-      const r2 = (n) => Math.round(n * 100) / 100;
-      const r4 = (n) => Math.round(n * 10000) / 10000;
       return {
         source: 'pocketpmo',
-        pert: pertCount ? { projectCount: pertCount, totalExpected: r2(exp), totalVariance: r2(vari), totalStdDev: r2(Math.sqrt(vari)) } : null,
-        evm: evmCount ? { projectCount: evmCount, budgetAtComplete: r2(bac), plannedValue: r2(pv), earnedValue: r2(ev), actualCost: r2(ac), cpi: ac > 0 ? r4(ev / ac) : null, spi: pv > 0 ? r4(ev / pv) : null } : null,
+        pert: pertCount ? { projectCount: pertCount, totalExpected: round2(exp), totalVariance: round2(vari), totalStdDev: round2(Math.sqrt(vari)) } : null,
+        evm: evmCount ? { projectCount: evmCount, budgetAtComplete: round2(bac), plannedValue: round2(pv), earnedValue: round2(ev), actualCost: round2(ac), cpi: ac > 0 ? round4(ev / ac) : null, spi: pv > 0 ? round4(ev / pv) : null } : null,
         projects,
         projectCount: mapped.length,
         loadSkipped: skipped,
@@ -906,6 +900,9 @@ export function handleRequest(request, handlers = HANDLERS, context = null, tool
     // one-sided and a missing required param fails deep inside a handler
     // with a less helpful error.
     const tool = tools.find((t) => t.name === params.name);
+    if (params.arguments !== undefined && params.arguments !== null && (typeof params.arguments !== 'object' || Array.isArray(params.arguments))) {
+      return { jsonrpc: '2.0', id, error: { code: -32602, message: 'invalid params: arguments must be an object' } };
+    }
     const args = params.arguments ?? {};
     const missing = requiredArgs(tool).filter((k) => args[k] === undefined);
     if (missing.length) {
@@ -1090,6 +1087,12 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
     // handleRequest's own invalid-request check could answer it.
     if (!request || typeof request !== 'object') {
       respond(null, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request: expected an object' } });
+      return;
+    }
+    // Enforce MAX_PENDING before dispatching async calls (rl.pause does not
+    // stop already-buffered lines from firing in the same chunk).
+    if (!(typeof request.method === 'string' && request.method.startsWith('notifications/')) && pending >= MAX_PENDING) {
+      rl.pause();
       return;
     }
     const isMonteCarlo =

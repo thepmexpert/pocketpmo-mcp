@@ -773,7 +773,7 @@ export interface ScaleTemplateWbsResult {
 export interface ToolGroup {
   entitled: boolean;
   tools: string[];
-  limits?: Record<string, number | number | string | null>;
+  limits?: Record<string, number | string | null>;
 }
 
 export interface ProjectReadInput {
@@ -1324,8 +1324,6 @@ export interface UnsubscribeEventsResult {
 
 export type EventType = "snapshot_updated" | "rag_changed" | "calibration_nudge" | "forecast_drift" | "assurance_finding" | "change_applied" | "change_rejected" | "link_changed" | "resource_updated";
 
-// ---- 1.4.0 amendments and 1.5.0-1.7.0 (generated from the schema, then reviewed) ----
-
 export interface SimulateScheduleInput {
   organization_id: string;
   tasks?: ComputeTask[];
@@ -1395,11 +1393,6 @@ export interface ComputeCalibrationResult {
   series?: Record<string, unknown>;
 }
 
-
-// ---- 1.4.0 amendments and 1.5.0-1.7.0 (generated from the schema, then reviewed) ----
-
-
-
 export type ErrorName = "ENTITLEMENT_EXCEEDED" | "CALENDAR_NOT_FOUND" | "INVALID_NETWORK_DAG" | "ENGINE_TIMEOUT" | "NOT_ENTITLED" | "UNAUTHORIZED" | "VERIFICATION_NOT_FOUND" | "WBS_CONFLICT" | "PROJECT_NOT_LINKED" | "INSUFFICIENT_SCOPE" | "CHANGE_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "INVALID_PARAMS";
 export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "not_allowed" | "max_depth" | "sort_order";
 export type UserAction = "upgrade" | "fix_calendar" | "fix_dependencies" | "verify_once_connected" | "reconnect" | "none" | "refresh" | "link_project" | "fix_input";
@@ -1464,7 +1457,7 @@ export interface InvalidParamsErrorData extends ContractErrorDataBase {
   truncated?: boolean;
 }
 
-export type ContractErrorData = EntitlementErrorData | CalendarNotFoundErrorData | InvalidNetworkDagErrorData | EngineTimeoutErrorData | ServiceUnavailableErrorData | UnauthorizedErrorData | VerificationNotFoundErrorData | InvalidParamsErrorData;
+export type ContractErrorData = EntitlementErrorData | CalendarNotFoundErrorData | InvalidNetworkDagErrorData | EngineTimeoutErrorData | ServiceUnavailableErrorData | UnauthorizedErrorData | VerificationNotFoundErrorData | WbsConflictErrorData | ProjectNotLinkedErrorData | InsufficientScopeErrorData | ChangeNotFoundErrorData | InvalidParamsErrorData;
 
 /** The JSON-RPC `error` member for a contract error. */
 export interface ContractRpcError {

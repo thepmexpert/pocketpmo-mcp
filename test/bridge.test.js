@@ -5,6 +5,7 @@
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { PassThrough } from 'node:stream';
 import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import { CONTRACT_VERSION, validate } from '../contract/index.js';
 const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
 const previousDir = process.env.PMO_PROJECTS_DIR;
 process.env.PMO_PROJECTS_DIR = DATA_DIR;
-const { buildToolSurface, handleRequest, LEGACY_NOTICE, BRIDGED_PROJECT_TOOLS } = await import('../server.js');
+const { buildToolSurface, handleRequest, serve, LEGACY_NOTICE, BRIDGED_PROJECT_TOOLS } = await import('../server.js');
 
 const req = (id, method, params) => ({ jsonrpc: '2.0', id, method, params });
 const KEY = 'ppmo_test_org-7__s3cret';
@@ -53,7 +54,7 @@ before(async () => {
         ? { jsonrpc: '2.0', id: msg.id, error: out.error }
         : { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(out.structuredContent) }], structuredContent: out.structuredContent, isError: false } };
       if (out.sse) {
-        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.writeHead(200, { 'content-type': out.contentType ?? 'text/event-stream' });
         // A server notification may come first on the same stream.
         const eol = out.cr ? '\r' : '\n';
         const pre = out.before ? `event: message${eol}data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } })}${eol}${eol}` : '';
@@ -260,7 +261,8 @@ describe('bridge mode', () => {
     assert.equal((await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] })).isError, true);
     notificationStatus = 202;
     calls = [];
-    await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    const ok = await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(ok.isError, false, ok.text);
     const init = calls.find((c) => c.msg.method === 'initialize');
     assert.equal(init.headers['mcp-session-id'], undefined);
   });
@@ -331,8 +333,11 @@ describe('bridge mode', () => {
     const out = await run(bridge(), 'risk_register', { project: PROJECT });
     assert.equal(out.isError, false, out.text);
     assert.ok(Date.now() - started < 5000, 'did not wait for the stream to close');
-    answer = () => ({ sse: true, before: true, cr: true, structuredContent: ok });
-    assert.equal((await run(bridge(), 'risk_register', { project: PROJECT })).isError, false);
+    answer = () => ({ sse: true, before: true, cr: true, keepOpen: true, contentType: 'Text/Event-Stream; charset=utf-8', structuredContent: ok });
+    const startedCr = Date.now();
+    const outCr = await run(bridge(), 'risk_register', { project: PROJECT });
+    assert.equal(outCr.isError, false, outCr.text);
+    assert.ok(Date.now() - startedCr < 5000, 'bare-CR open stream returned immediately');
   });
 
   test('SSE events split across chunks and line-end styles', () => {
@@ -368,14 +373,16 @@ describe('bridge mode', () => {
 
   test('a long valid session id is kept and sent back', async () => {
     sessionHeader = `s${'x'.repeat(400)}`;
-    await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    const out = await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(out.isError, false, out.text);
     for (const c of calls.slice(1)) assert.equal(c.headers['mcp-session-id'], sessionHeader);
   });
 
   test('an assigned MCP session id is sent on every later request', async () => {
     sessionHeader = 'sess-123';
     const s = bridge();
-    await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    const out = await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(out.isError, false, out.text);
     const after = calls.slice(1);
     assert.ok(after.length >= 2);
     for (const c of after) assert.equal(c.headers['mcp-session-id'], 'sess-123');
@@ -426,6 +433,130 @@ describe('bridge mode', () => {
     assert.equal(toolCalls().length, 1);
     assert.ok(!out.text.includes(KEY));
   });
+
+  test('array structuredContent is rejected as BAD_RESPONSE', async () => {
+    answer = () => ({ structuredContent: [1, 2, 3] });
+    const out = await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(out.isError, true);
+    assert.match(out.text, /BAD_RESPONSE/);
+  });
+
+  test('non-object params.arguments is rejected locally with -32602', async () => {
+    const s = bridge();
+    for (const bad of ['oops', [1, 2], 42]) {
+      const r = await handleRequest(req(1, 'tools/call', { name: 'compute_critical_path', arguments: bad }), s.handlers, null, s.tools);
+      assert.equal(r.error?.code, -32602);
+    }
+    assert.equal(calls.length, 0);
+  });
+
+  test('portfolio_rollup tolerates non-stringable project.id without dropping the project', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmo-hostile-id-'));
+    const prev = process.env.PMO_PROJECTS_DIR;
+    try {
+      process.env.PMO_PROJECTS_DIR = dir;
+      fs.writeFileSync(path.join(dir, 'hostile.json'), JSON.stringify({
+        id: { toString: null }, name: 'Hostile',
+        activities: [{ id: 'a', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3 }],
+      }));
+      answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, tasks: [{ id: 'a', expected_days: 2, variance: 1, std_dev_days: 1, on_critical_path: true }], critical_path: ['a'], expected_duration_days: 2, std_dev_days: 1, assumes_independent_durations: true } });
+      const out = await run(bridge(), 'portfolio_rollup', {});
+      assert.equal(out.isError, false, out.text);
+      const body = JSON.parse(out.text);
+      assert.equal(body.projectCount, 1);
+      assert.equal(body.pert.projectCount, 1);
+    } finally {
+      process.env.PMO_PROJECTS_DIR = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('serve() enforces MAX_PENDING before dispatching bridged async calls', async () => {
+    let dispatched = 0;
+    const fetchStub = async () => {
+      dispatched += 1;
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { protocolVersion: '2025-06-18' } }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    };
+    const surface = buildToolSurface({ env: { PPMO_API_KEY: KEY, PPMO_ENDPOINT: endpoint }, fetchImpl: fetchStub, sleep: async () => {}, log: () => {} });
+    const input = new PassThrough();
+    const written = [];
+    const callbacks = [];
+    const output = {
+      write(chunk, cb) { written.push(chunk); if (cb) callbacks.push(cb); return false; },
+    };
+    const rl = serve({ stdin: input, stdout: output, surface });
+    const drained = new Promise((r) => rl.once('drained', r));
+    const lines = [];
+    for (let i = 1; i <= 1020; i += 1) {
+      lines.push(JSON.stringify(req(i, 'tools/call', { name: 'compute_critical_path', arguments: { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] } })));
+    }
+    input.write(`${lines.join('\n')}\n`);
+    input.end();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(dispatched <= 1002, `expected dispatched <= 1002 (init + notif + cap), got ${dispatched}`);
+    // Unblock stdout so serve() finishes draining cleanly.
+    output.write = (chunk, cb) => { written.push(chunk); cb?.(); return true; };
+    while (callbacks.length) callbacks.shift()();
+    await drained;
+  });
+
+  test('cancelling a bridged monte_carlo call suppresses the reply and frees the slot', async () => {
+    let callCount = 0;
+    const fetchStub = async (_url, init) => {
+      const msg = JSON.parse(init.body);
+      if (!('id' in msg)) return new Response(null, { status: 202 });
+      if (msg.method === 'initialize') {
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0' } } }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
+      callCount += 1;
+      if (callCount === 1) {
+        // Trigger a retryable 503 so cancellation happens during retry backoff.
+        return new Response('busy', { status: 503 });
+      }
+      return new Response(JSON.stringify({
+        jsonrpc: '2.0', id: msg.id,
+        result: {
+          structuredContent: {
+            contract_version: CONTRACT_VERSION, iterations: 100, seed: 42,
+            percentiles_days: { p10: 1, p50: 2, p80: 3, p90: 4 }, mean_days: 2, std_dev_days: 1,
+            target_probabilities: [], criticality: [],
+          },
+          isError: false,
+        },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const prevMax = process.env.PMO_MAX_CONCURRENT;
+    process.env.PMO_MAX_CONCURRENT = '1';
+    try {
+      const surface = buildToolSurface({ env: { PPMO_API_KEY: KEY, PPMO_ENDPOINT: endpoint }, fetchImpl: fetchStub, log: () => {} });
+      const input = new PassThrough();
+      const lines = [];
+      const output = {
+        write(chunk, cb) { lines.push(...String(chunk).trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))); cb?.(); return true; },
+      };
+      const rl = serve({ stdin: input, stdout: output, surface });
+      const drained = new Promise((r) => rl.once('drained', r));
+      const started = Date.now();
+      input.write(`${JSON.stringify(req(10, 'tools/call', { name: 'monte_carlo', arguments: { project: PROJECT, iterations: 100 } }))}\n`);
+      await new Promise((r) => setTimeout(r, 40));
+      input.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 10 } })}\n`);
+      await new Promise((r) => setTimeout(r, 40));
+      // Slot must be released immediately so id 11 succeeds.
+      input.write(`${JSON.stringify(req(11, 'tools/call', { name: 'monte_carlo', arguments: { project: PROJECT, iterations: 100 } }))}\n`);
+      input.end();
+      await drained;
+      assert.ok(Date.now() - started < 450, 'cancellation woke retry sleep immediately');
+      assert.equal(lines.find((m) => m.id === 10), undefined, 'no reply for cancelled request');
+      const second = lines.find((m) => m.id === 11);
+      assert.ok(second && second.result?.isError === false, JSON.stringify(second));
+    } finally {
+      if (prevMax === undefined) delete process.env.PMO_MAX_CONCURRENT; else process.env.PMO_MAX_CONCURRENT = prevMax;
+    }
+  });
 });
 
 describe('export mapping', () => {
@@ -445,11 +576,15 @@ describe('export mapping', () => {
     const base = { startDate: '2026-01-01', endDate: '2026-02-01' };
     const ms = [{ percentage: 50, cost: 1, progress: 0.1 }];
     assert.throws(() => evmInput({ ...base, budget: null, evmData: { milestones: ms } }, '2026-01-15'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: '   ', evmData: { milestones: ms } }, '2026-01-15'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: false, evmData: { milestones: ms } }, '2026-01-15'), MappingError);
     assert.equal(evmInput({ ...base, budget: 0, evmData: { milestones: ms } }, '2026-01-15').input.milestone_basis.bac, 0);
     assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 50, progress: 0.1 }] } }, '2026-01-15'), MappingError);
     assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 150, cost: 1, progress: 0 }] } }, '2026-01-15'), MappingError);
     assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 50, cost: 1, progress: 0.5 }] } }, '2026-01-15'), MappingError);
     assert.equal(evmInput({ ...base, budget: 1, evmData: { inProgressValue: '25', milestones: ms } }, '2026-01-15').input.milestone_basis.in_progress_value_pct, 25);
+    assert.equal(evmInput({ ...base, budget: 1, evmData: { inProgressValue: '   ', milestones: ms } }, '2026-01-15').input.milestone_basis.in_progress_value_pct, undefined);
+    assert.throws(() => evmInput({ ...base, budget: 1, evmData: { inProgressValue: false, milestones: ms } }, '2026-01-15'), MappingError);
     assert.throws(() => evmInput({ ...base, budget: 1, evmData: { inProgressValue: 120, milestones: ms } }, '2026-01-15'), MappingError);
   });
   test('SS/FF/lag predecessors and numeric ids are kept and reported', async () => {

@@ -44,7 +44,7 @@ function expectedTs(schema) {
   if ('const' in schema) return JSON.stringify(schema.const);
   if (schema.enum) return literalUnion(schema.enum);
   const prim = { string: 'string', integer: 'number', number: 'number', boolean: 'boolean', null: 'null', object: 'Record<string, unknown>' };
-  if (Array.isArray(schema.type)) return schema.type.map((t) => prim[t]).join(' | ');
+  if (Array.isArray(schema.type)) return [...new Set(schema.type.map((t) => prim[t]))].join(' | ');
   if (schema.type === 'array') {
     const inner = expectedTs(schema.items);
     return inner.includes('|') ? `(${inner})[]` : `${inner}[]`;
@@ -104,9 +104,13 @@ describe('index.d.ts matches the JSON Schema', () => {
 });
 
 describe('index.d.ts error and action unions match the catalog', () => {
-  test('ErrorName and UserAction', async () => {
-    const { ERROR_CATALOG, RETRY_POLICY } = await import('../contract/index.js');
+  test('ErrorName, UserAction, and ContractErrorData', async () => {
+    const { ERROR_CATALOG, ERROR_DATA_TYPES, RETRY_POLICY } = await import('../contract/index.js');
     assert.deepEqual([...unions.ErrorName].sort(), ERROR_CATALOG.map((e) => e.name).sort());
     assert.deepEqual([...unions.UserAction].sort(), [...new Set([...ERROR_CATALOG.map((e) => e.user_action), RETRY_POLICY.on_exhausted])].sort());
+    const m = DTS.match(/export type ContractErrorData =\s*([^;]+);/);
+    assert.ok(m, 'ContractErrorData union missing');
+    const members = m[1].split('|').map((s) => s.trim()).sort();
+    assert.deepEqual(members, [...new Set(Object.values(ERROR_DATA_TYPES))].sort());
   });
 });

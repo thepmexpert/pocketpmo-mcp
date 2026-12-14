@@ -5,6 +5,7 @@
     "change_id": "9b2e4c6a-1d3f-4a5b-8c7d-0e1f2a3b4c5d",
     "kind": "update_risk",
     "status": "applied",
+    "apply_mode": "auto",
     "project_id": "p-101",
     "requested_at": "2027-03-01T09:00:00Z",
     "applied_at": "2027-03-01T09:05:00Z",

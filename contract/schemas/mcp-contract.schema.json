@@ -6304,7 +6304,8 @@
             "auto",
             "owner_review"
           ],
-          "description": "The project owner's standing rule: auto, the app applies a change approved in Slack when it next syncs; owner_review, the owner applies or rejects it in PocketPMO first."
+          "default": "auto",
+          "description": "The project owner's standing rule: auto, the app applies a change approved in Slack when it next syncs; owner_review, the owner applies or rejects it in PocketPMO first. Defaults to auto when omitted."
         },
         "project_id": {
           "type": "string",
