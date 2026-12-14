@@ -26,7 +26,7 @@
         },
         {
           "name": "PPMO_API_KEY",
-          "description": "PocketPMO API key (paid plans). When set, every calculation runs on PocketPMO's hosted service and its compute tools are listed. Without it the deprecated local calculators answer.",
+          "description": "PocketPMO API key (paid plans). When set, bridged per-project calculations run on PocketPMO's hosted service and its compute tools are listed; portfolio_rollup sums those per-project results locally. Without it the deprecated local calculators answer.",
           "isRequired": false,
           "format": "string",
           "isSecret": true

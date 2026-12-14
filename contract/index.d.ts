@@ -13,6 +13,8 @@ export type EstimationMode = "guided" | "assist" | "delegate";
 export type ConfidenceLevel = "high" | "medium" | "low";
 export type DistributionType = "pert" | "triangular" | "beta";
 export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest" | "compute_pert" | "compute_critical_path" | "compute_evm" | "score_risks" | "estimate_rom" | "chance_of_date" | "explain_forecast" | "preview_whatif" | "validate_plan" | "scale_template_wbs" | "simulate_schedule" | "compute_calibration" | "get_project_snapshot" | "get_evm_status" | "get_risk_register" | "get_calibration" | "get_health" | "get_decisions_owed" | "get_status_brief" | "get_assurance_findings" | "get_portfolio" | "list_project_links" | "request_project_link" | "record_progress" | "update_risk" | "commit_whatif_to_wbs" | "save_status_report" | "log_decision" | "get_change_status" | "list_events" | "subscribe_events" | "unsubscribe_events";
+/** The names Capabilities.tools may list (the 1.3.0 set). */
+export type VerificationToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest";
 export type ChannelProvider = "slack" | "teams" | "web";
 export type ChangeScenarioKind = "add_work_package" | "defer_work_package" | "slip_dependency" | "shift_estimate" | "mitigate_risk";
 export type Attribution = "internal" | "client" | "vendor";
@@ -271,7 +273,7 @@ export interface Capabilities {
   verifications_remaining: number | null;
   supported_country_codes: string[];
   /** The 1.3.0 verification and project-memory tools only; compute tools are listed under tool_groups.compute. */
-  tools: ToolName[];
+  tools: VerificationToolName[];
   /** 1.4.0: per-group availability. */
   tool_groups?: ToolGroups;
   /** Required when not entitled or verifications_remaining is 0. */
@@ -381,6 +383,25 @@ export interface CpmTask {
   duration_days: number;
   dependencies: string[];
 }
+
+/**
+ * A request with exactly one task source (the validator's rule): inline
+ * `tasks` or a stored `verification_id`. Inline date forecasts also need
+ * their `calendar`; a stored one may omit or override it.
+ *   const req: WithTaskSource<ComputePertInput> = { organization_id, tasks };
+ */
+export type WithTaskSource<T extends { tasks?: unknown; verification_id?: string }> =
+  | (Omit<T, "tasks" | "verification_id"> & { tasks: NonNullable<T["tasks"]>; verification_id?: never })
+  | (Omit<T, "tasks" | "verification_id"> & { verification_id: string; tasks?: never });
+/** Inline forecasts with their calendar, or a stored verification. */
+export type WithForecastSource<T extends { tasks?: unknown; verification_id?: string; calendar?: unknown }> =
+  | (Omit<T, "tasks" | "verification_id" | "calendar"> & { tasks: NonNullable<T["tasks"]>; calendar: NonNullable<T["calendar"]>; verification_id?: never })
+  | (Omit<T, "tasks" | "verification_id"> & { verification_id: string; tasks?: never });
+export type ComputePertRequest = WithTaskSource<ComputePertInput>;
+export type ComputeCriticalPathRequest = WithTaskSource<ComputeCriticalPathInput>;
+export type SimulateScheduleRequest = WithTaskSource<SimulateScheduleInput>;
+export type ChanceOfDateRequest = WithForecastSource<ChanceOfDateInput>;
+export type ExplainForecastRequest = WithForecastSource<ExplainForecastInput>;
 
 export interface ComputePertInput {
   organization_id: string;
@@ -729,6 +750,8 @@ export interface WbsNode {
   name?: string;
   duration?: number;
   children?: WbsNode[];
+  /** The app's other node fields (wbs_code, ...) pass through. */
+  [field: string]: unknown;
 }
 
 export interface ScaleTemplateWbsInput {
@@ -1167,11 +1190,16 @@ export interface StatusReportRisk {
   score?: number;
 }
 
+export interface StatusReportRag {
+  status: "green" | "amber" | "red";
+  summary: string;
+}
+
 export interface SaveStatusReportInput {
   context: WriteContext;
   idempotency_key: string;
   week_id: string;
-  rag: Record<string, unknown>;
+  rag: StatusReportRag;
   milestones?: StatusReportMilestone[];
   risks?: StatusReportRisk[];
   finish_p50?: IsoDate;
@@ -1373,7 +1401,7 @@ export interface ComputeCalibrationResult {
 
 
 export type ErrorName = "ENTITLEMENT_EXCEEDED" | "CALENDAR_NOT_FOUND" | "INVALID_NETWORK_DAG" | "ENGINE_TIMEOUT" | "NOT_ENTITLED" | "UNAUTHORIZED" | "VERIFICATION_NOT_FOUND" | "WBS_CONFLICT" | "PROJECT_NOT_LINKED" | "INSUFFICIENT_SCOPE" | "CHANGE_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "INVALID_PARAMS";
-export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "not_allowed";
+export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "not_allowed" | "max_depth" | "sort_order";
 export type UserAction = "upgrade" | "fix_calendar" | "fix_dependencies" | "verify_once_connected" | "reconnect" | "none" | "refresh" | "link_project" | "fix_input";
 
 /** Never echoes submitted values. */

@@ -8,8 +8,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bridgeConfig, describeHostedError, HostedError, MAX_RETRY_HINT_MS } from '../lib/hosted.js';
-import { calibrationInput, createIdMap, evmInput, localizeIds, MappingError, risksInput, simulateInput } from '../lib/exportMapping.js';
+import { bridgeConfig, describeHostedError, HostedError, MAX_RETRY_HINT_MS, retryAfterMs, splitSseEvents } from '../lib/hosted.js';
+import { calibrationInput, createIdMap, criticalPathInput, evmInput, localizeIds, MappingError, risksInput, simulateInput } from '../lib/exportMapping.js';
 import { hostedToolDescriptors, BRIDGED_COMPUTE_TOOLS } from '../scripts/gen-hosted-tools.mjs';
 import { CONTRACT_VERSION, validate } from '../contract/index.js';
 
@@ -30,6 +30,8 @@ let calls = [];
 let answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION } });
 let sessionHeader = null;
 let notificationStatus = 202;
+let protocolVersion = '2025-06-18';
+const openStreams = [];
 
 before(async () => {
   server = http.createServer((incoming, res) => {
@@ -41,7 +43,7 @@ before(async () => {
       if (!('id' in msg)) { res.writeHead(notificationStatus).end(); return; }
       if (msg.method === 'initialize') {
         res.writeHead(200, { 'content-type': 'application/json', ...(sessionHeader ? { 'mcp-session-id': sessionHeader } : {}) });
-        res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0' } } }));
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0' } } }));
         return;
       }
       const out = answer(msg.params.name, msg.params.arguments);
@@ -52,8 +54,12 @@ before(async () => {
       if (out.sse) {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         // A server notification may come first on the same stream.
-        const pre = out.before ? `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } })}\n\n` : '';
-        res.end(`${pre}event: message\ndata: ${JSON.stringify(frame)}\n\n`);
+        const eol = out.cr ? '\r' : '\n';
+        const pre = out.before ? `event: message${eol}data: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } })}${eol}${eol}` : '';
+        const text = `${pre}event: message${eol}data: ${JSON.stringify(frame)}${eol}${eol}`;
+        // keepOpen: answer, then leave the stream open (the reply must not wait for EOF).
+        if (out.keepOpen) { res.write(text); openStreams.push(res); return; }
+        res.end(text);
         return;
       }
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -64,6 +70,8 @@ before(async () => {
   endpoint = `http://127.0.0.1:${server.address().port}/mcp`;
 });
 after(() => {
+  openStreams.forEach((r) => r.end());
+  server.closeAllConnections?.();
   server.close();
   if (previousDir === undefined) delete process.env.PMO_PROJECTS_DIR; else process.env.PMO_PROJECTS_DIR = previousDir;
 });
@@ -71,6 +79,7 @@ beforeEach(() => {
   calls = [];
   sessionHeader = null;
   notificationStatus = 202;
+  protocolVersion = '2025-06-18';
   answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION } });
 });
 
@@ -174,6 +183,40 @@ describe('bridge mode', () => {
     assert.equal(validate('ComputeCalibrationInput', toolCalls().at(-1).msg.params.arguments).valid, true);
   });
 
+  test('monte_carlo keeps the descriptor\'s limits and default; a moved value is reported', async () => {
+    const s = buildToolSurface({ env: { PPMO_API_KEY: KEY, PPMO_ENDPOINT: endpoint }, sleep: async () => {}, log: () => {} });
+    answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, iterations: 2000, seed: 1, percentiles_days: { p10: 1, p50: 2, p80: 3, p90: 4 }, mean_days: 2, std_dev_days: 1, target_probabilities: [], criticality: [] } });
+    const prevIter = process.env.PMO_MAX_ITERATIONS;
+    const prevTargets = process.env.PMO_MAX_TARGETS;
+    process.env.PMO_MAX_ITERATIONS = '1000';
+    process.env.PMO_MAX_TARGETS = '1';
+    try {
+      await run(s, 'monte_carlo', { project: PROJECT, iterations: 2000, targets: [10, 20] });
+      const sent = toolCalls().at(-1).msg.params.arguments;
+      assert.equal(sent.iterations, 1000);
+      assert.deepEqual(sent.targets_days, [10]);
+      await run(s, 'monte_carlo', { project: PROJECT, iterations: null });
+      assert.equal(toolCalls().at(-1).msg.params.arguments.iterations, 1000);
+    } finally {
+      if (prevIter === undefined) delete process.env.PMO_MAX_ITERATIONS; else process.env.PMO_MAX_ITERATIONS = prevIter;
+      if (prevTargets === undefined) delete process.env.PMO_MAX_TARGETS; else process.env.PMO_MAX_TARGETS = prevTargets;
+    }
+    await run(s, 'monte_carlo', { project: PROJECT });
+    assert.equal(toolCalls().at(-1).msg.params.arguments.iterations, 2000, 'the advertised default, not the hosted one');
+  });
+
+  test('portfolio_rollup records a failed hosted call on its row and keeps the rest', async () => {
+    answer = (name) => (name === 'compute_pert'
+      ? { error: { code: -32602, message: 'bad', data: { error: 'INVALID_PARAMS', issues: [] } } }
+      : { structuredContent: { contract_version: CONTRACT_VERSION, eac_method: 'cpi', metrics: { pv: 100, ev: 50, ac: 40, cv: 10, sv: -50, bac: 480000 }, unavailable: {}, rag_status: 'red' } });
+    const out = await run(bridge(), 'portfolio_rollup', {});
+    assert.equal(out.isError, false, out.text);
+    const body = JSON.parse(out.text);
+    assert.equal(body.pert, null);
+    assert.equal(body.evm.projectCount, 1);
+    assert.match(body.projects[0].pertError, /INVALID_PARAMS/);
+  });
+
   test('portfolio_rollup sums PocketPMO\'s per-project numbers', async () => {
     answer = (name) => (name === 'compute_pert'
       ? { structuredContent: { contract_version: CONTRACT_VERSION, tasks: [{ id: 'a', expected_days: 2, variance: 1, std_dev_days: 1, on_critical_path: true }], critical_path: ['a'], expected_duration_days: 2, std_dev_days: 1, assumes_independent_durations: true } }
@@ -210,6 +253,54 @@ describe('bridge mode', () => {
     answer = () => (++n === 1 ? { http: 429, headers: { 'retry-after': '2' } } : { structuredContent: { contract_version: CONTRACT_VERSION } });
     assert.equal((await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] })).isError, false);
     assert.deepEqual(sleeps, [2000]);
+  });
+
+  test('an SSE reply is returned when it arrives, even if the stream stays open; bare CR line ends parse', async () => {
+    const ok = { contract_version: CONTRACT_VERSION, risks: [], counts: { critical: 0, high: 0, medium: 0, low: 0 } };
+    answer = () => ({ sse: true, before: true, keepOpen: true, structuredContent: ok });
+    const started = Date.now();
+    const out = await run(bridge(), 'risk_register', { project: PROJECT });
+    assert.equal(out.isError, false, out.text);
+    assert.ok(Date.now() - started < 5000, 'did not wait for the stream to close');
+    answer = () => ({ sse: true, before: true, cr: true, structuredContent: ok });
+    assert.equal((await run(bridge(), 'risk_register', { project: PROJECT })).isError, false);
+  });
+
+  test('SSE events split across chunks and line-end styles', () => {
+    const a = splitSseEvents('data: {"a":\r');
+    assert.deepEqual(a.events, []);
+    const b = splitSseEvents(`${a.rest}\ndata: 1}\r\n\r\ndata: x\r\rdata: y`);
+    assert.deepEqual(b.events, ['{"a":\n1}', 'x']);
+    assert.deepEqual(splitSseEvents(b.rest, { final: true }).events, ['y']);
+  });
+
+  test('Retry-After takes delta-seconds or an HTTP-date', () => {
+    const now = Date.parse('2026-12-14T10:00:00Z');
+    assert.equal(retryAfterMs('2', now), 2000);
+    assert.equal(retryAfterMs('Mon, 14 Dec 2026 10:00:04 GMT', now), 4000);
+    assert.equal(retryAfterMs('soon', now), null);
+  });
+
+  test('an HTTP-date Retry-After past the policy ends the retries', async () => {
+    let n = 0;
+    answer = () => { n += 1; return { http: 429, headers: { 'retry-after': new Date(Date.now() + 60_000).toUTCString() } }; };
+    assert.equal((await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] })).isError, true);
+    assert.equal(n, 1);
+  });
+
+  test('a server that picks another protocol version is refused before any tool call', async () => {
+    protocolVersion = '2099-01-01';
+    const out = await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(out.isError, true);
+    assert.match(out.text, /protocol/);
+    assert.equal(toolCalls().length, 0);
+    assert.equal(calls.filter((c) => !('id' in c.msg)).length, 0, 'no initialized notification');
+  });
+
+  test('a long valid session id is kept and sent back', async () => {
+    sessionHeader = `s${'x'.repeat(400)}`;
+    await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    for (const c of calls.slice(1)) assert.equal(c.headers['mcp-session-id'], sessionHeader);
   });
 
   test('an assigned MCP session id is sent on every later request', async () => {
@@ -298,6 +389,17 @@ describe('export mapping', () => {
     assert.deepEqual(out.input.tasks[1].dependencies, ['1']);
     assert.match(out.issues[0].message, /finish-to-start/);
   });
+  test('calibration changes are reported at the export\'s own index; numeric predecessor ids keep their type warning', () => {
+    const trail = Array.from({ length: 501 }, (_, i) => ({ capturedAt: '2026-01-01T00:00:00Z', resolved: false, errorDaysVsDefendable: i === 2 ? 2e6 : 1, chance: i === 3 ? 7 : 0.5 }));
+    trail[1] = { resolved: false };
+    const { issues } = calibrationInput({ calibrationTrail: trail });
+    assert.ok(issues.some((x) => x.index === 1 && /capturedAt/.test(x.message)));
+    assert.ok(issues.some((x) => x.index === 2 && x.field === 'errorDaysVsDefendable' && /clamped/.test(x.message)));
+    assert.ok(issues.some((x) => x.index === 3 && x.field === 'chance'));
+    const net = criticalPathInput({ activities: [{ id: 1, duration: 2 }, { id: 2, duration: 1, predecessors: [{ id: 1, type: 'SS', lag: 2 }] }] });
+    assert.ok(net.issues.some((x) => String(x.activityId) === '2'), JSON.stringify(net.issues));
+  });
+
   test('simulate and calibration inputs follow the contract', () => {
     const p = { activities: [{ id: 'a', duration: 2 }] };
     assert.equal(simulateInput(p, { iterations: 50, seed: 3 }).input.iterations, 100);

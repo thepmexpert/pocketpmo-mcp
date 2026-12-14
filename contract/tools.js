@@ -101,10 +101,12 @@ export const GROUP_SCOPES = Object.freeze({
 export function scopeForTool(name) {
   if (name === 'verify_project' || name === 'reverify_with_mitigations') return 'verify';
   if (name === 'get_change_status') return 'read';
+  if (TOOL_GROUPS.verification.includes(name)) return 'read';
   for (const [group, tools] of Object.entries(TOOL_GROUPS)) {
-    if (group !== 'verification' && tools.includes(name)) return GROUP_SCOPES[group];
+    if (tools.includes(name)) return GROUP_SCOPES[group];
   }
-  return 'read';
+  // Never default an unknown tool to a scope: a new write must be listed first.
+  throw new Error(`unknown tool ${String(name)}: add it to TOOL_GROUPS`);
 }
 
 export const TOOLS = deepFreeze([
@@ -226,7 +228,7 @@ export const TOOLS = deepFreeze([
     'ListEventsInput', 'ListEventsResult'),
   tool('subscribe_events',
     'Have PocketPMO POST this channel\'s project events to an https webhook, signed with HMAC-SHA256 (X-PocketPMO-Signature). The signing secret is returned once. Idempotent per idempotency_key.',
-    'SubscribeEventsInput', 'SubscribeEventsResult', RECORD),
+    'SubscribeEventsInput', 'SubscribeEventsResult', { ...RECORD, openWorldHint: true }),
   tool('unsubscribe_events',
     'Stop a webhook subscription.',
     'UnsubscribeEventsInput', 'UnsubscribeEventsResult', { ...RECORD, destructiveHint: true }),

@@ -15,6 +15,9 @@ export const SCHEMA = deepFreeze(
 export const TYPE_NAMES = Object.freeze(Object.keys(SCHEMA.$defs));
 
 export const MAX_ISSUES = 100;
+/** WbsNode nesting the validator accepts; deeper is a max_depth issue. */
+export const MAX_WBS_DEPTH = 64;
+const MAX_REF_DEPTH = 256;
 export const VALIDATION_RULES = Object.freeze([...SCHEMA.$defs.ValidationIssue.properties.rule.enum]);
 const RULES = new Set(VALIDATION_RULES);
 
@@ -85,8 +88,23 @@ function check(schema, value, path, ctx) {
 
   if (schema.$ref) {
     const name = defName(schema.$ref);
+    // Recursive defs (WbsNode.children) are bounded, so a deep chain is a
+    // validation issue, never a stack overflow.
+    const depth = (ctx.depth ?? 0) + 1;
+    const wbsDepth = (ctx.wbsDepth ?? 0) + (name === 'WbsNode' ? 1 : 0);
+    if (wbsDepth > MAX_WBS_DEPTH || depth > MAX_REF_DEPTH) {
+      report(ctx, path, 'max_depth', `nests deeper than ${wbsDepth > MAX_WBS_DEPTH ? `${MAX_WBS_DEPTH} WBS levels` : `${MAX_REF_DEPTH} levels`}`);
+      return;
+    }
+    const saved = [ctx.depth, ctx.wbsDepth];
+    ctx.depth = depth;
+    ctx.wbsDepth = wbsDepth;
     const before = ctx.issues.length;
-    check(SCHEMA.$defs[name], value, path, ctx);
+    try {
+      check(SCHEMA.$defs[name], value, path, ctx);
+    } finally {
+      [ctx.depth, ctx.wbsDepth] = saved;
+    }
     if (ctx.issues.length === before) ctx.visits.push({ name, value, path });
   }
 
@@ -193,9 +211,24 @@ function check(schema, value, path, ctx) {
 // ---------------------------------------------------------------------------
 
 const ORDERED_PERCENTILES = [10, 50, 80, 90];
-const VERIFICATION_TOOL_NAMES = new Set([
-  'get_capabilities', 'verify_project', 'reverify_with_mitigations', 'get_verification', 'list_projects', 'get_project_latest',
-]);
+
+
+const riskLevel = (score) => (score >= 16 ? 'critical' : score >= 10 ? 'high' : score >= 6 ? 'medium' : 'low');
+
+/** score = probability x impact, level from the score, highest score first (ties allowed). Returns the level tally. */
+function scoredRisks(risks, basePath, ctx) {
+  const levels = { critical: 0, high: 0, medium: 0, low: 0 };
+  risks.forEach((risk, i) => {
+    const score = risk.probability * risk.impact;
+    if (risk.score !== score) report(ctx, `${basePath}/${i}/score`, 'const', 'must equal probability x impact');
+    const level = riskLevel(score);
+    if (risk.level !== level) report(ctx, `${basePath}/${i}/level`, 'const', 'must match the score (critical >= 16, high >= 10, medium >= 6, else low)');
+    // Counts describe the rows as listed: tally each row's own level.
+    if (Object.hasOwn(levels, risk.level)) levels[risk.level] += 1;
+    if (i > 0 && risk.score > risks[i - 1].score) report(ctx, `${basePath}/${i}/score`, 'sort_order', 'risks must be listed highest score first');
+  });
+  return levels;
+}
 
 function uniqueIds(items, basePath, ctx, field = 'id') {
   const seen = new Set();
@@ -405,10 +438,8 @@ const SEMANTICS = {
   StoredVerification: checkResult,
 
   Capabilities(c, path, ctx) {
-    // 1.3.0 clients reject unknown names here: newer groups go in tool_groups.
-    c.tools.forEach((name, i) => {
-      if (!VERIFICATION_TOOL_NAMES.has(name)) report(ctx, `${path}/tools/${i}`, 'enum', 'must be one of the verification tools; other tools are listed in tool_groups');
-    });
+    // Capabilities.tools is limited to VerificationToolName by the schema
+    // (1.3.0 clients reject unknown names there; newer groups go in tool_groups).
     if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {
       report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when verification is not entitled or the quota is used up');
     } else if (c.tool_groups?.compute?.entitled === false && c.upgrade_url === undefined) {
@@ -508,12 +539,16 @@ const SEMANTICS = {
   },
 
   ScoreRisksResult(r, path, ctx) {
-    r.risks.forEach((risk, i) => {
-      const score = risk.probability * risk.impact;
-      if (risk.score !== score) report(ctx, `${path}/risks/${i}/score`, 'const', 'must equal probability x impact');
-      const level = score >= 16 ? 'critical' : score >= 10 ? 'high' : score >= 6 ? 'medium' : 'low';
-      if (risk.level !== level) report(ctx, `${path}/risks/${i}/level`, 'const', 'must match the score (critical >= 16, high >= 10, medium >= 6, else low)');
-    });
+    const levels = scoredRisks(r.risks, `${path}/risks`, ctx);
+    // Every risk is listed, so the counts must tally with the rows.
+    for (const level of Object.keys(levels)) {
+      if (r.counts[level] !== levels[level]) report(ctx, `${path}/counts/${level}`, 'const', `must equal the number of ${level} risks listed (${levels[level]})`);
+    }
+  },
+
+  GetRiskRegisterResult(r, path, ctx) {
+    // A page: the counts cover every risk, so only the rows are checked.
+    scoredRisks(r.risks, `${path}/risks`, ctx);
   },
 
   ChanceOfDateResult(r, path, ctx) {

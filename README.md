@@ -109,8 +109,8 @@ In bridge mode:
 - Hosted errors (not entitled, invalid input, rate limits) come back in-band
   with the upgrade link where there is one. Timeouts, dropped connections,
   `-32004`/`-32500` and HTTP 429 are retried three times (500/1500/3500 ms,
-  or the server's `retry_after_ms`/`Retry-After` when it is within 3.5 s; a
-  longer hint ends the retries). The 15 s deadline covers reading the reply,
+  or, when larger, the server's `retry_after_ms`/`Retry-After` within 3.5 s,
+  in seconds or as an HTTP date; a longer hint ends the retries). The 15 s deadline covers reading the reply,
   SSE replies are read to the matching response, and an `Mcp-Session-Id`
   from the server is sent on later requests. A key or endpoint that is set
   but unusable is reported on stderr at startup and in each calculation

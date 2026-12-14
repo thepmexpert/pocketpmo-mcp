@@ -2168,7 +2168,7 @@
                   "$ref": "#/$defs/PlanTaskDraft"
                 },
                 "maxItems": 5000,
-                "minItems": 1
+                "description": "May be empty: the result then reports empty_plan."
               }
             },
             "required": [
@@ -2289,7 +2289,7 @@
         "$defs": {
           "WbsNode": {
             "type": "object",
-            "description": "A WBS node as the PocketPMO app stores it (open; children recurse).",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse). Nesting deeper than 64 levels is refused (max_depth).",
             "properties": {
               "name": {
                 "type": "string",
@@ -2359,7 +2359,7 @@
           },
           "WbsNode": {
             "type": "object",
-            "description": "A WBS node as the PocketPMO app stores it (open; children recurse).",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse). Nesting deeper than 64 levels is refused (max_depth).",
             "properties": {
               "name": {
                 "type": "string",

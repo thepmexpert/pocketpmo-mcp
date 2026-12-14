@@ -1,0 +1,27 @@
+{
+  "type": "ScoreRisksResult",
+  "expect": [
+    {
+      "path": "/counts/high",
+      "rule": "const"
+    }
+  ],
+  "value": {
+    "contract_version": "1.7.0",
+    "risks": [
+      {
+        "id": "r1",
+        "probability": 4,
+        "impact": 3,
+        "score": 12,
+        "level": "high"
+      }
+    ],
+    "counts": {
+      "critical": 0,
+      "high": 0,
+      "medium": 0,
+      "low": 0
+    }
+  }
+}

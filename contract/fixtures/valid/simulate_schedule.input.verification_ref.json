@@ -1,0 +1,13 @@
+{
+  "type": "SimulateScheduleInput",
+  "value": {
+    "organization_id": "org_acme",
+    "iterations": 2000,
+    "seed": 42,
+    "targets_days": [
+      4,
+      6
+    ],
+    "verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90"
+  }
+}

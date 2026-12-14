@@ -62,6 +62,8 @@ describe('schema document', () => {
 
   test('every def is reachable from a tool input/output or error data type', () => {
     const roots = [
+      // ToolName is the catalog's name list (TOOLS is checked against it).
+      'ToolName',
       ...TOOLS.flatMap((t) => [t.inputType, t.outputType]),
       ...Object.keys(SCHEMA.$defs).filter((n) => n.endsWith('ErrorData')),
     ];
@@ -206,14 +208,15 @@ describe('MCP tool descriptors', () => {
     }
   });
 
-  test('annotations: only billed runs, writes, link requests and subscriptions change state; nothing reaches an open world', () => {
+  test('annotations: only billed runs, writes, link requests and subscriptions change state; only webhooks reach an open world', () => {
     const changes = new Set(['verify_project', 'reverify_with_mitigations', 'request_project_link', 'subscribe_events', 'unsubscribe_events',
       ...PROJECT_WRITE_TOOLS.filter((n) => n !== 'get_change_status')]);
     for (const t of TOOLS) {
       const writes = changes.has(t.name);
       assert.equal(t.annotations.readOnlyHint, !writes, `${t.name} readOnlyHint`);
       assert.equal(t.annotations.idempotentHint, true, `${t.name} idempotentHint`);
-      assert.equal(t.annotations.openWorldHint, false, `${t.name} openWorldHint`);
+      // subscribe_events sends project events to an outside https endpoint.
+      assert.equal(t.annotations.openWorldHint, t.name === 'subscribe_events', `${t.name} openWorldHint`);
     }
   });
 

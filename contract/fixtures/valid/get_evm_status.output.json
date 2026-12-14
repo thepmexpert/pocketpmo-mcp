@@ -13,21 +13,21 @@
       "contract_version": "1.7.0",
       "eac_method": "cpi",
       "metrics": {
-        "pv": 100,
-        "ev": 90,
-        "ac": 95,
-        "cv": -5,
-        "sv": -10
+        "pv": 216000,
+        "ev": 201600,
+        "ac": 203500,
+        "cv": -1900,
+        "sv": -14400
       },
       "unavailable": {},
       "rag_status": "amber"
     },
     "burn_rate": {
-      "spent": 95,
+      "spent": 203500,
       "committed": 0,
-      "daily_burn": 1.6,
-      "days_elapsed": 59,
-      "budget_used_pct": 9.5,
+      "daily_burn": 3633.93,
+      "days_elapsed": 56,
+      "budget_used_pct": 42.4,
       "alert_severity": "none"
     }
   }

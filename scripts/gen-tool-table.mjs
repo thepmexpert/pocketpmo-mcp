@@ -16,7 +16,9 @@ const BRIDGED = new Set(BRIDGED_COMPUTE_TOOLS);
 export function toolTable() {
   const groupOf = (name) => Object.entries(TOOL_GROUPS).find(([, tools]) => tools.includes(name))[0];
   const rows = TOOLS.map((t) => {
-    const changes = t.annotations.readOnlyHint ? 'no' : t.annotations.destructiveHint ? 'yes (project data)' : 'records only';
+    const changes = t.annotations.readOnlyHint ? 'no'
+      : !t.annotations.destructiveHint ? 'records only'
+        : groupOf(t.name) === 'project_write' ? 'yes (project data)' : 'yes';
     const stdio = BRIDGED.has(t.name) ? 'bridged' : '—';
     return `| \`${t.name}\` | ${groupOf(t.name)} | \`${t.inputType}\` | \`${t.outputType}\` | ${scopeForTool(t.name)} | ${changes} | ${stdio} |`;
   });

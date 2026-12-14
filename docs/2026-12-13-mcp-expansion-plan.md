@@ -1,6 +1,6 @@
 # PocketPMO MCP expansion plan
 
-Status: proposal, revised with owner decisions (§6) · 2026-12-13
+Status: implemented (§7), with owner decisions (§6) · 2026-12-13, updated 2026-12-14
 Scope: `pocketpmo-mcp` (contract + stdio server), `cloudpocketpmo`
 (`src/server/mcp`, hosted at `mcp.pocketpmo.com`), `waffle-os`
 (`src/waffle_os/pocketpmo`, `tools/metrics.py`, `skills/project`).
@@ -275,7 +275,10 @@ New error codes go in `error-codes.json` with catalog user actions.
 The decision is right for PocketPMO's own surfaces. Copies drift, and they
 have already: the stdio port, Waffle's Python and the hosted
 `simulate.js` are three versions of logic the app already has. Phase A
-removes them by importing the app's code in place.
+removes the copies by importing the app's code in place. `simulate.js`
+stays only as the verification engine, because it models RAID risks the
+app's forecast engine does not; the A3 golden test pins how the two differ
+(see the Phase A exit criterion).
 
 It does **not** forbid Waffle from having its own maths for users without
 PocketPMO. That is a different thing: a deliberately simpler Waffle
@@ -368,7 +371,7 @@ repositories.
 | B: compute tools (1.4.0) | 12 tool descriptors, schemas, semantics | `compute.js` (incl. `validate_plan`, `scale_template_wbs`, `simulate_schedule`, `compute_calibration`), burn rate, `verification_id` refs | `evm_metrics` / `critical_path` routed (B-W2), local tier pinned (B-W2a/c), upgrade hint once per thread (B-W2b), free `preview_whatif` before Re-verify (B-W3) |
 | stdio bridge 1.0 (§6.3) | every calculation bridged, file discovery local | | |
 | C: project reads (1.5.0) | 11 read tools | links, snapshots (D1 0005), read model, owner sharing UI | `pocketpmo_project` tool in six project skills; link requests through approval |
-| D: writes (1.6.0) | 6 write tools, `ChangeReceipt` | outbox, owner's app applies under the standing rule (§6.5) | `pocketpmo_write` action, approval-gated, `approved_by` from the Slack approver |
+| D: writes (1.6.0) | 5 write tools + `get_change_status`, `ChangeReceipt` | outbox, owner's app applies under the standing rule (§6.5) | `pocketpmo_write` action, approval-gated, `approved_by` from the Slack approver |
 | E: events, resources, prompts (1.7.0) | event, resource, prompt descriptors | events derived on push/ack, `list_events`, signed webhooks, `resources/*`, `prompts/*` | events watcher with per-channel cursors runs health reviews |
 | Pulse | | | reads shared projects via `get_portfolio` and per-project reads when connected |
 | Capabilities v2, version negotiation | `tool_groups`, `key_scopes`, `serverInfo.contract_version` | served | tools hidden where the server or plan lacks the group |

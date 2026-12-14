@@ -609,6 +609,13 @@ export const LEGACY_NOTICE =
 
 const PROJECT_DESCRIPTION_SUFFIX =
   ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`.';
+/** Bridge-mode wording where the generic suffix would be wrong. */
+const BRIDGE_DESCRIPTION_SUFFIXES = {
+  portfolio_rollup: ' Bridge mode: each project\'s PERT and EVM numbers come from PocketPMO\'s hosted service; the portfolio sums and the CPI/SPI of those sums are taken locally. Results are flat (no `result` field); a project whose hosted call failed carries `pertError` or `evmError`.',
+  monte_carlo: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. Iterations default to 2000 and are kept within 100 and PMO_MAX_ITERATIONS (at most 50000); targets within PMO_MAX_TARGETS (at most 100). A moved value is listed in `issues`.',
+  calibration_history: ' Bridge mode: with `projectId` the calibration is calculated by PocketPMO\'s hosted service (result under `result`); without it, the projects directory is listed locally.',
+};
+const bridgeDescription = (t) => t.description + (BRIDGE_DESCRIPTION_SUFFIXES[t.name] ?? PROJECT_DESCRIPTION_SUFFIX);
 
 function mapOrFail(fn) {
   try {
@@ -620,10 +627,12 @@ function mapOrFail(fn) {
 }
 
 function hostedProjectHandlers(client) {
-  const call = async (name, input) => {
+  const call = async (name, input, { signal } = {}) => {
     try {
-      return await client.callTool(name, { organization_id: client.organizationId, ...input });
+      return await client.callTool(name, { organization_id: client.organizationId, ...input }, { signal });
     } catch (e) {
+      // notifications/cancelled: no reply at all (serve() drops this error).
+      if (signal?.aborted) throw new MonteCarloCancelledError();
       throw new DomainError(describeHostedError(e));
     }
   };
@@ -657,10 +666,13 @@ function hostedProjectHandlers(client) {
       const { input, ids, issues } = mapOrFail(() => risksInput(p));
       return envelope(p, localizeIds(await call('score_risks', input), ids), issues);
     },
-    async monte_carlo(args) {
+    async monte_carlo(args, context) {
       const p = loadOrFail(args.project);
-      const { input, ids, issues } = mapOrFail(() => simulateInput(p, { iterations: args.iterations, seed: args.seed, targets: args.targets }));
-      return envelope(p, localizeCriticality(await call('simulate_schedule', input), ids), issues);
+      const { input, ids, issues } = mapOrFail(() => simulateInput(p, {
+        iterations: args.iterations, seed: args.seed, targets: args.targets,
+        maxIterations: maxIterations(), maxTargets: maxTargets(),
+      }));
+      return envelope(p, localizeCriticality(await call('simulate_schedule', input, { signal: context?.signal }), ids), issues);
     },
     async portfolio_rollup(args) {
       // Per-project numbers come from PocketPMO; only the portfolio sums and
@@ -675,11 +687,13 @@ function hostedProjectHandlers(client) {
           skipped.push({ project: String(project.id ?? file), file, reason: 'duplicate id; first occurrence analyzed' });
           return;
         }
-        seen.add(key);
         const name = displayString(project.name || project.id || file);
         const entry = { name, file };
         try { entry.pert = pertInput(project).input; } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        // The id is reserved only by a file that can be analyzed, as in the
+        // local roll-up: an unusable first file does not hide a usable duplicate.
+        if (entry.pert || entry.evm) seen.add(key);
         mapped.push(entry);
       });
       if (fatal) throw new DomainError(fatal);
@@ -688,15 +702,26 @@ function hostedProjectHandlers(client) {
       const projects = [];
       for (const m of mapped) {
         const row = { project: m.name, file: m.file, pert: null, evm: null };
+        // A failed hosted call is recorded on its row; the other projects still count.
         if (m.pert) {
-          const r = await call('compute_pert', m.pert);
-          row.pert = { expected: r.tasks.reduce((t, x) => t + x.expected_days, 0), variance: r.tasks.reduce((t, x) => t + x.variance, 0) };
-          exp += row.pert.expected; vari += row.pert.variance; pertCount += 1;
+          try {
+            const r = await call('compute_pert', m.pert);
+            row.pert = { expected: r.tasks.reduce((t, x) => t + x.expected_days, 0), variance: r.tasks.reduce((t, x) => t + x.variance, 0) };
+            exp += row.pert.expected; vari += row.pert.variance; pertCount += 1;
+          } catch (e) {
+            if (!(e instanceof DomainError)) throw e;
+            row.pertError = e.message;
+          }
         } else row.pertSkipReason = m.pertSkip;
         if (m.evm) {
-          const r = await call('compute_evm', m.evm);
-          row.evm = { pv: r.metrics.pv, ev: r.metrics.ev, ac: r.metrics.ac, bac: r.metrics.bac ?? 0, rag_status: r.rag_status };
-          pv += row.evm.pv; ev += row.evm.ev; ac += row.evm.ac; bac += row.evm.bac; evmCount += 1;
+          try {
+            const r = await call('compute_evm', m.evm);
+            row.evm = { pv: r.metrics.pv, ev: r.metrics.ev, ac: r.metrics.ac, bac: r.metrics.bac ?? 0, rag_status: r.rag_status };
+            pv += row.evm.pv; ev += row.evm.ev; ac += row.evm.ac; bac += row.evm.bac; evmCount += 1;
+          } catch (e) {
+            if (!(e instanceof DomainError)) throw e;
+            row.evmError = e.message;
+          }
         } else row.evmSkipReason = m.evmSkip;
         projects.push(row);
       }
@@ -776,7 +801,7 @@ export function buildToolSurface({ env = process.env, fetchImpl, sleep, log = (m
   }
   const client = createHostedClient({ config, fetchImpl, sleep, clientInfo: SERVER_INFO });
   const tools = [
-    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: t.description + PROJECT_DESCRIPTION_SUFFIX } : t)),
+    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: bridgeDescription(t) } : t)),
     ...HOSTED_TOOLS
   ];
   return {

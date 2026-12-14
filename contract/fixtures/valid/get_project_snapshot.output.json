@@ -20,10 +20,10 @@
     "counts": {
       "activities": 12,
       "risks": 5,
-      "milestones": 4,
+      "milestones": 1,
       "expenses": 3,
-      "stakeholders": 6,
-      "resources": 4
+      "stakeholders": 1,
+      "resources": 0
     },
     "milestones": [
       {

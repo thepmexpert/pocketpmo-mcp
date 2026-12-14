@@ -15,7 +15,7 @@
     "burn_rate": {
       "spent": 250,
       "committed": 100,
-      "daily_burn": 4.1,
+      "daily_burn": 4.17,
       "monthly_burn": 125,
       "days_elapsed": 60,
       "projected_total": 740,

@@ -61,7 +61,7 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `get_change_status` | project_write | `GetChangeStatusInput` | `ChangeReceipt` | read | no | — |
 | `list_events` | events | `ListEventsInput` | `ListEventsResult` | read | no | — |
 | `subscribe_events` | events | `SubscribeEventsInput` | `SubscribeEventsResult` | read | records only | — |
-| `unsubscribe_events` | events | `UnsubscribeEventsInput` | `UnsubscribeEventsResult` | read | yes (project data) | — |
+| `unsubscribe_events` | events | `UnsubscribeEventsInput` | `UnsubscribeEventsResult` | read | yes | — |
 <!-- tool-table:end -->
 
 Tools come in five groups (`TOOL_GROUPS` in `tools.js`): verification
@@ -70,8 +70,9 @@ events (1.7.0). `Capabilities.tools` keeps listing only the verification
 group; the others are in `Capabilities.tool_groups`, each with `entitled`,
 `tools` and optional `limits`. Every descriptor carries MCP `annotations`:
 billed runs, project writes, link requests and event subscriptions change
-state; everything else is read-only. Every tool is idempotent, and none
-reaches an open world. `scopeForTool(name)` is the API-key scope a call needs
+state; everything else is read-only. Every tool is idempotent; only
+`subscribe_events` reaches an open world (it sends events to an outside
+https webhook). `scopeForTool(name)` is the API-key scope a call needs
 (`read`, `write` or `verify`). "stdio bridge" marks the tools the
 `pocketpmo-mcp` stdio server forwards to the hosted server.
 
@@ -177,6 +178,13 @@ config, never in payloads (an unknown `api_key` field is rejected).
    request per POST.
 3. **MCP prompts** (`PROMPTS`, `renderPrompt`): `weekly_status`,
    `can_we_hit_date`, `project_health`.
+4. **`ChangeReceipt.apply_mode`**: `auto` (the owner's standing rule: the app
+   applies a change approved in Slack when it next syncs) or `owner_review`.
+5. **Types:** `VerificationToolName` (what `Capabilities.tools` may list),
+   `StatusReportRag`, and TypeScript helpers `WithTaskSource` /
+   `WithForecastSource` (`ComputePertRequest`, `ChanceOfDateRequest`, ...)
+   that require exactly one task source. `validate_plan` accepts an empty
+   task list and answers `empty_plan`.
 
 ## Changes in 1.6.0 (additive minor release): approval-gated writes
 
@@ -197,11 +205,14 @@ errors: `-32008 WBS_CONFLICT`, `-32011 CHANGE_NOT_FOUND`.
    `get_calibration`, `get_health`, `get_decisions_owed`, `get_status_brief`,
    `get_assurance_findings`, `get_portfolio`, plus `list_project_links` and
    `request_project_link` (asks the owner; nothing is shared until they
-   approve in the app). Every read takes `organization_id`, `project_id` and
-   `slack_channel_id`, says when the app last pushed the data
-   (`snapshot_at`, `snapshot_age_days`, `stale` after 7 days), and fails with
+   approve in the app). Every read takes `organization_id` and
+   `slack_channel_id`. Each project-specific read also takes `project_id`,
+   says when the app last pushed the data (`snapshot_at`,
+   `snapshot_age_days`, `stale` after 7 days), and fails with
    `-32009 PROJECT_NOT_LINKED` unless the project is shared with that channel
-   (also for unknown projects, so existence is never leaked). Lists are
+   (also for unknown projects, so existence is never leaked).
+   `get_portfolio` and `list_project_links` cover the projects shared with
+   the channel. Lists are
    paginated (`cursor`, `limit` ≤ 100, `next_cursor`, `total`).
 2. **Capabilities v2:** `tool_groups` gains `verification`, `project_read`,
    `project_write` and `events` (`ToolGroup`: `entitled`, `tools`,
@@ -299,13 +310,14 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
 - a mitigation needs a target and an effect (`defer_work_package` needs `work_package_id`; `add_work_package` needs `added_work_package`); for all kinds, `estimate_shift` needs `work_package_id`, risk deltas need `raid_item_id`, and `cost_delta` requires `currency`
 - `TradeOffOption` requires `p50 ≤ p80 ≤ p90` and `currency` whenever `cost_delta` is present
 - `StoredVerification` with `run_kind: "verify"` forbids all `ReverifyResult`-only fields (`baseline_verification_id`, delta fields, `mitigations_applied`, `tradeoff_options`, `target_date_probability_delta`, `decision_signoff_url`)
-- `Capabilities.tools` lists only the six verification tools (1.3.0
-  clients reject other names there); `upgrade_url` is also required when
-  `tool_groups.compute.entitled` is false
+- `upgrade_url` is also required when `tool_groups.compute.entitled` is
+  false (`Capabilities.tools` is limited to the six verification tools by
+  the schema itself: `VerificationToolName`)
 - compute task lists (`tasks`) have unique ids and dependencies that name
   tasks in the same list; `chance_pct` is null exactly when `date_passed`;
-  every `ScoreRisksResult` risk has `score = probability × impact` and the
-  level of that score; simulated percentiles keep `p10 ≤ p50 ≤ p80 ≤ p90`;
+  every `ScoreRisksResult` and `GetRiskRegisterResult` risk has
+  `score = probability × impact` and the level of that score, highest score
+  first (`sort_order`), and `ScoreRisksResult.counts` tally the rows; simulated percentiles keep `p10 ≤ p50 ≤ p80 ≤ p90`;
   `ComputeCalibrationResult.series` only when `status` is `ready`
 - `Capabilities.upgrade_url` is required when `verification_entitled` is
   false or `verifications_remaining` is 0 (not when it is `null`, unlimited)
@@ -330,6 +342,11 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
   `expected` entry; `WbsLeafEstimate` keeps the estimate order;
   `finish_p90 ≥ finish_p50`; a `ChangeReceipt` has `applied_at` only when
   applied and `rejection_reason` only when rejected
+
+- `WbsNode` nests at most 64 levels (`max_depth`): a deeper chain is an
+  issue, never a stack overflow
+- every non-null `next_cursor` is a valid `cursor` / `after` for the next
+  request
 
 Dependency **cycles** are not a validation issue: servers detect them with
 `analyzeDependencies` and return `-32003 INVALID_NETWORK_DAG` with the cycle.
