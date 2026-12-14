@@ -33,7 +33,8 @@ export function withToolTable(readme) {
   const a = readme.indexOf(START);
   const b = readme.indexOf(END);
   if (a < 0 || b < a) throw new Error('README has no tool-table markers');
-  const eol = readme.includes('\r\n') ? '\r\n' : '\n';
+  // The table keeps the line ending it already has (the one after its START marker).
+  const eol = readme.startsWith('\r\n', a + START.length) ? '\r\n' : '\n';
   return readme.slice(0, a) + toolTable(eol) + readme.slice(b + END.length);
 }
 

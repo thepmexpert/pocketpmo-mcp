@@ -134,8 +134,8 @@ anything and don't use verification quota. Each accepts **inline** data (a
 | `preview_whatif` | `buildLocalWhatIfBundle` (PERT/CPM, no MC persistence) | A quota-free "try it" before Re-verify, which counts against quota |
 | `validate_plan` | `validateTaskPlan`, `analyzeSchedule` | Pre-flight for project build (cycles, bad ranges) |
 | `scale_template_wbs` | `scaleTemplateWBS` | `wbs-planner` |
-| `simulate_schedule` | `runMonteCarlo` (PERT/CPM simulation) | Hosted stdio `monte_carlo` bridge |
-| `compute_calibration` | `computeCalibrationHistory` | Hosted stdio `calibration_history` bridge |
+| `simulate_schedule` | the app's `ProbabilityEngine` (`tasksToMonteCarloInput`, PERT/CPM simulation) | Hosted stdio `monte_carlo` bridge |
+| `compute_calibration` | the app's `computeProjectCalibration` (`calibrationMetrics.js`) | Hosted stdio `calibration_history` bridge |
 
 Waffle changes:
 - B-W1. Extend `TOOLS` in `pocketpmo/client.py` and make the vendored
