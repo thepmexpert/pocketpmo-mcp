@@ -191,7 +191,10 @@ describe('bridge mode', () => {
     process.env.PMO_MAX_ITERATIONS = '1000';
     process.env.PMO_MAX_TARGETS = '1';
     try {
-      await run(s, 'monte_carlo', { project: PROJECT, iterations: 2000, targets: [10, 20] });
+      const moved = await run(s, 'monte_carlo', { project: PROJECT, iterations: 2000, targets: [10, 20] });
+      const reported = JSON.parse(moved.text).issues;
+      assert.ok(reported.some((i) => i.path === '/iterations'), moved.text);
+      assert.ok(reported.some((i) => i.path === '/targets'), moved.text);
       const sent = toolCalls().at(-1).msg.params.arguments;
       assert.equal(sent.iterations, 1000);
       assert.deepEqual(sent.targets_days, [10]);
@@ -203,6 +206,15 @@ describe('bridge mode', () => {
     }
     await run(s, 'monte_carlo', { project: PROJECT });
     assert.equal(toolCalls().at(-1).msg.params.arguments.iterations, 2000, 'the advertised default, not the hosted one');
+  });
+
+  test('portfolio_rollup fails as a whole on a service failure, at the first call', async () => {
+    let n = 0;
+    answer = () => { n += 1; return { error: { code: -32005, message: 'no', data: { error: 'NOT_ENTITLED', retryable: false, reason: 'not_entitled', upgrade_url: 'https://pocketpmo.example/up' } } }; };
+    const out = await run(bridge(), 'portfolio_rollup', {});
+    assert.equal(out.isError, true);
+    assert.match(out.text, /NOT_ENTITLED/);
+    assert.equal(n, 1);
   });
 
   test('portfolio_rollup records a failed hosted call on its row and keeps the rest', async () => {

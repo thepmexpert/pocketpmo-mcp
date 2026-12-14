@@ -16,7 +16,7 @@ export const TYPE_NAMES = Object.freeze(Object.keys(SCHEMA.$defs));
 
 export const MAX_ISSUES = 100;
 /** WbsNode nesting the validator accepts; deeper is a max_depth issue. */
-export const MAX_WBS_DEPTH = 64;
+const MAX_WBS_DEPTH = 64;
 const MAX_REF_DEPTH = 256;
 export const VALIDATION_RULES = Object.freeze([...SCHEMA.$defs.ValidationIssue.properties.rule.enum]);
 const RULES = new Set(VALIDATION_RULES);

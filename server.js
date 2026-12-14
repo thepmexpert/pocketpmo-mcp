@@ -43,7 +43,7 @@ import {
   MAX_LISTED_ENTRIES
 } from './lib/calibration.js';
 import { loadAllProjects, listProjects, getProject, projectsDir, displayString } from './lib/projects.js';
-import { bridgeConfig, createHostedClient, describeHostedError } from './lib/hosted.js';
+import { bridgeConfig, createHostedClient, describeHostedError, HostedError } from './lib/hosted.js';
 import {
   MappingError, calibrationInput, criticalPathInput, evmInput, localizeCriticality, localizeIds, pertInput, risksInput, simulateInput,
 } from './lib/exportMapping.js';
@@ -626,6 +626,10 @@ function mapOrFail(fn) {
   }
 }
 
+// Hosted failures that are not about one project's data: a portfolio roll-up
+// stops at the first of these instead of trying every project.
+const SYSTEMIC_HOSTED_ERRORS = new Set(['UNAUTHORIZED', 'NOT_ENTITLED', 'INSUFFICIENT_SCOPE', 'TRANSPORT', 'RATE_LIMITED', 'SESSION_EXPIRED', 'PROTOCOL', 'BAD_RESPONSE', 'CONFIG', 'SERVICE_UNAVAILABLE', 'ENGINE_TIMEOUT', 'ERROR', 'HOSTED_ERROR']);
+
 function hostedProjectHandlers(client) {
   const call = async (name, input, { signal } = {}) => {
     try {
@@ -633,7 +637,10 @@ function hostedProjectHandlers(client) {
     } catch (e) {
       // notifications/cancelled: no reply at all (serve() drops this error).
       if (signal?.aborted) throw new MonteCarloCancelledError();
-      throw new DomainError(describeHostedError(e));
+      const err = new DomainError(describeHostedError(e));
+      // A failure of the whole service (key, plan, network), not of one request.
+      err.systemic = !(e instanceof HostedError) || SYSTEMIC_HOSTED_ERRORS.has(e.errorName);
+      throw err;
     }
   };
   const envelope = (p, result, issues = []) => ({ project: p.name, source: 'pocketpmo', result, issues, read_only: true });
@@ -709,7 +716,7 @@ function hostedProjectHandlers(client) {
             row.pert = { expected: r.tasks.reduce((t, x) => t + x.expected_days, 0), variance: r.tasks.reduce((t, x) => t + x.variance, 0) };
             exp += row.pert.expected; vari += row.pert.variance; pertCount += 1;
           } catch (e) {
-            if (!(e instanceof DomainError)) throw e;
+            if (!(e instanceof DomainError) || e.systemic) throw e;
             row.pertError = e.message;
           }
         } else row.pertSkipReason = m.pertSkip;
@@ -719,12 +726,15 @@ function hostedProjectHandlers(client) {
             row.evm = { pv: r.metrics.pv, ev: r.metrics.ev, ac: r.metrics.ac, bac: r.metrics.bac ?? 0, rag_status: r.rag_status };
             pv += row.evm.pv; ev += row.evm.ev; ac += row.evm.ac; bac += row.evm.bac; evmCount += 1;
           } catch (e) {
-            if (!(e instanceof DomainError)) throw e;
+            if (!(e instanceof DomainError) || e.systemic) throw e;
             row.evmError = e.message;
           }
         } else row.evmSkipReason = m.evmSkip;
         projects.push(row);
       }
+      // Every attempted project failed: report it as the tool's error, as the other bridged tools do.
+      const firstError = projects.map((p) => p.pertError || p.evmError).find(Boolean);
+      if (firstError && !pertCount && !evmCount) throw new DomainError(firstError);
       const r2 = (n) => Math.round(n * 100) / 100;
       const r4 = (n) => Math.round(n * 10000) / 10000;
       return {
