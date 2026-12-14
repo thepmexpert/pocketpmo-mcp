@@ -69,6 +69,43 @@ Design guarantees:
   `pertCalculator`, `cpmCalculator`, `monteCarloEngine`, `evmCalculator`;
   each documents its source function in `lib/calculators.js`.
 
+## PocketPMO bridge (1.0)
+
+Set `PPMO_API_KEY` (PocketPMO paid plans) and the server becomes a bridge to
+PocketPMO's hosted MCP service, so the numbers come from PocketPMO's own
+engine rather than a local copy of it:
+
+| Setting | Meaning |
+|---|---|
+| `PPMO_API_KEY` | API key (secret). Unset: local calculators, deprecated. |
+| `PPMO_ORGANIZATION_ID` | Organization id; optional with an org-prefixed key (`ppmo_live_<org>__…`). |
+| `PPMO_ENDPOINT` | Defaults to `https://mcp.pocketpmo.com/mcp`; https only (http allowed for loopback). |
+
+In bridge mode:
+
+- `pert_estimate`, `critical_path`, `evm_metrics` and `risk_register` read
+  the export file locally and send its data to the hosted `compute_pert`,
+  `compute_critical_path`, `compute_evm` and `score_risks`. The response is
+  `{project, source: "pocketpmo", result, issues, read_only}`; `result` is the
+  contract 1.4.0 result. Export ids that do not fit the contract's id pattern
+  are aliased on the wire and translated back. Risks without integer 1–5
+  probability and impact are left out and listed in `issues`.
+- The hosted compute tools are listed as well: `compute_pert`,
+  `compute_critical_path`, `compute_evm`, `score_risks`, `estimate_rom`,
+  `chance_of_date` and `explain_forecast` (`organization_id` defaults to the
+  configured one). `preview_whatif` is not bridged: it needs a verification
+  run stored through the hosted verify flow.
+- `monte_carlo`, `portfolio_rollup` and `calibration_history` stay local.
+- Hosted errors (not entitled, invalid input, rate limits) come back in-band
+  with the upgrade link where there is one; transient failures are retried
+  three times. A key or endpoint that is set but unusable is reported on
+  stderr and in each calculation result, never ignored silently.
+
+Without a key, the four calculation tools add a `notice` field saying the
+local calculators are deprecated. **2.0** removes them; the server then
+needs a key for calculations. `lib/hosted-tools.json` is generated from the
+contract with `node scripts/gen-hosted-tools.mjs` (a test fails on drift).
+
 ## Calibration history
 
 `calibration_history` reads the calibration trail the app records on each
@@ -224,9 +261,13 @@ test/               501 tests (node:test, zero deps; run on Node ≥ 20.11)
 
 ## Roadmap
 
-1. **v0.3 (this release)** — read-only over export files: nine forecast
+1. **v0.3** — read-only over export files: nine forecast
    tools, portfolio roll-up, calibration history, the shared Waffle ×
    PocketPMO contract, npm distribution. ✅
+1. **v1.0 (this release)** — bridge to PocketPMO's hosted compute tools
+   (contract 1.4.0); local calculators deprecated. ✅
+1. **v2.0** — local PERT/CPM/EVM/risk calculators removed; calculations need
+   a PocketPMO key.
 2. **Next** — write tools (actuals capture, status returns) after PocketPMO's
    projectRepository → Supabase persistence ships; approval-gated in waffle.
 3. **Later** — hosted endpoint and the `pocketpmo-connector` pack as a

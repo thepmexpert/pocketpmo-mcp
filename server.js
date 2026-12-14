@@ -6,6 +6,15 @@
  * as waffle-os's McpStdioServer): initialize / ping / tools/list / tools/call.
  * Handler errors are reported in-band (isError: true); the process never dies
  * on bad input. Strictly read-only: no tool writes to any project data.
+ *
+ * Two modes (1.0):
+ *  - bridge (PPMO_API_KEY set): pert_estimate, critical_path, evm_metrics and
+ *    risk_register send the export's data to PocketPMO's hosted compute
+ *    tools, and the hosted compute tools are listed here too. The numbers
+ *    then come from PocketPMO's own engine (paid plans).
+ *  - legacy (no key): the local calculators answer, with a deprecation
+ *    notice; 2.0 removes them in favour of the hosted service.
+ * monte_carlo, portfolio_rollup and calibration_history stay local in both.
  */
 
 import { createInterface } from 'node:readline';
@@ -33,6 +42,8 @@ import {
   MAX_LISTED_ENTRIES
 } from './lib/calibration.js';
 import { loadAllProjects, listProjects, getProject, projectsDir, displayString } from './lib/projects.js';
+import { bridgeConfig, createHostedClient, describeHostedError } from './lib/hosted.js';
+import { MappingError, criticalPathInput, evmInput, localizeIds, pertInput, risksInput } from './lib/exportMapping.js';
 
 // Derived from package.json at startup (cubic PR #24: the initialize
 // response advertised 0.1.0 while the release metadata said 0.3.0 — the
@@ -94,7 +105,7 @@ const READ_ONLY_ANNOTATIONS = {
 // Tool surface
 // ---------------------------------------------------------------------------
 
-const TOOLS = [
+const LOCAL_TOOLS = [
   {
     name: 'list_projects',
     description:
@@ -243,7 +254,7 @@ function loadOrFail(idOrName, paramName = 'project') {
   return project;
 }
 
-const HANDLERS = {
+const LOCAL_HANDLERS = {
   list_projects() {
     const { projects, warnings } = listProjects();
     // `dir` stays server-side: it is the operator's configured location and
@@ -582,6 +593,134 @@ const HANDLERS = {
 };
 
 // ---------------------------------------------------------------------------
+// Bridge / legacy surface (1.0)
+// ---------------------------------------------------------------------------
+
+const HOSTED_TOOLS = JSON.parse(fs.readFileSync(new URL('./lib/hosted-tools.json', import.meta.url), 'utf8')).tools;
+
+/** Calculation tools that move to PocketPMO's hosted service in 2.0. */
+export const BRIDGED_PROJECT_TOOLS = Object.freeze(['pert_estimate', 'critical_path', 'evm_metrics', 'risk_register']);
+
+export const LEGACY_NOTICE =
+  'Deprecated: this result comes from pocketpmo-mcp\'s local calculator. Version 2.0 runs these calculations on PocketPMO\'s hosted service (paid plans): set PPMO_API_KEY to use it now.';
+
+const PROJECT_DESCRIPTION_SUFFIX =
+  ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`.';
+
+function mapOrFail(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof MappingError) throw new DomainError(e.message);
+    throw e;
+  }
+}
+
+function hostedProjectHandlers(client) {
+  const call = async (name, input) => {
+    try {
+      return await client.callTool(name, { organization_id: client.organizationId, ...input });
+    } catch (e) {
+      throw new DomainError(describeHostedError(e));
+    }
+  };
+  const envelope = (p, result, issues = []) => ({ project: p.name, source: 'pocketpmo', result, issues, read_only: true });
+  return {
+    async pert_estimate(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => pertInput(p));
+      if (args.targetDuration !== undefined) {
+        const target = Number(args.targetDuration);
+        if (!Number.isFinite(target) || target < 0) {
+          throw new DomainError("invalid parameter 'targetDuration': expected a number >= 0");
+        }
+        input.target_duration_days = target;
+      }
+      return envelope(p, localizeIds(await call('compute_pert', input), ids), issues);
+    },
+    async critical_path(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => criticalPathInput(p));
+      return envelope(p, localizeIds(await call('compute_critical_path', input), ids), issues);
+    },
+    async evm_metrics(args) {
+      const p = loadOrFail(args.project);
+      const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
+      const { input } = mapOrFail(() => evmInput(p, statusDate));
+      return envelope(p, await call('compute_evm', input));
+    },
+    async risk_register(args) {
+      const p = loadOrFail(args.project);
+      const { input, ids, issues } = mapOrFail(() => risksInput(p));
+      return envelope(p, localizeIds(await call('score_risks', input), ids), issues);
+    }
+  };
+}
+
+function hostedComputeHandlers(client) {
+  return Object.fromEntries(
+    HOSTED_TOOLS.map((t) => [
+      t.name,
+      async (args) => {
+        try {
+          return await client.callTool(t.name, { ...args, organization_id: args.organization_id ?? client.organizationId });
+        } catch (e) {
+          throw new DomainError(describeHostedError(e));
+        }
+      }
+    ])
+  );
+}
+
+function legacyHandlers(extraNotice) {
+  const notice = extraNotice ? `${LEGACY_NOTICE} ${extraNotice}` : LEGACY_NOTICE;
+  const wrapped = { ...LOCAL_HANDLERS };
+  for (const name of BRIDGED_PROJECT_TOOLS) {
+    const local = LOCAL_HANDLERS[name];
+    wrapped[name] = (args, context) => ({ ...local(args, context), notice });
+  }
+  return wrapped;
+}
+
+/**
+ * Build the tool surface for an environment. Without PPMO_API_KEY the
+ * local (legacy) calculators answer; with it, the bridge forwards to
+ * PocketPMO. A broken bridge configuration never falls back silently: the
+ * calculation tools report it in their notice and on stderr.
+ */
+export function buildToolSurface({ env = process.env, fetchImpl, sleep, log = (m) => console.error(m) } = {}) {
+  let config = null;
+  let configError = null;
+  try {
+    config = bridgeConfig(env);
+  } catch (e) {
+    configError = e.message;
+  }
+  if (!config) {
+    if (configError) log(`pocketpmo-mcp: PocketPMO bridge not started: ${configError}. Using the deprecated local calculators.`);
+    return {
+      mode: 'legacy',
+      handlers: legacyHandlers(configError ? `The PocketPMO bridge is not configured correctly: ${configError}.` : ''),
+      tools: LOCAL_TOOLS
+    };
+  }
+  const client = createHostedClient({ config, fetchImpl, sleep, clientInfo: SERVER_INFO });
+  const tools = [
+    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: t.description + PROJECT_DESCRIPTION_SUFFIX } : t)),
+    ...HOSTED_TOOLS
+  ];
+  return {
+    mode: 'bridge',
+    handlers: { ...LOCAL_HANDLERS, ...hostedProjectHandlers(client), ...hostedComputeHandlers(client) },
+    tools
+  };
+}
+
+const SURFACE = buildToolSurface();
+const HANDLERS = SURFACE.handlers;
+const TOOLS = SURFACE.tools;
+
+// ---------------------------------------------------------------------------
 // JSON-RPC framing
 // ---------------------------------------------------------------------------
 
@@ -596,7 +735,7 @@ function errorResult(message) {
   return { content: [{ type: 'text', text: message }], isError: true };
 }
 
-export function handleRequest(request, handlers = HANDLERS, context = null) {
+export function handleRequest(request, handlers = HANDLERS, context = null, tools = TOOLS) {
   if (!request || typeof request !== 'object') {
     return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request: expected an object' } };
   }
@@ -616,7 +755,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
   if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
   if (typeof method === 'string' && method.startsWith('notifications/')) return null;
   if (method === 'tools/list') {
-    return { jsonrpc: '2.0', id, result: { tools: TOOLS } };
+    return { jsonrpc: '2.0', id, result: { tools } };
   }
   if (method === 'tools/call') {
     const params = request.params ?? {};
@@ -635,7 +774,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
     // the schema for validation; without this gate the contract is
     // one-sided and a missing required param fails deep inside a handler
     // with a less helpful error.
-    const tool = TOOLS.find((t) => t.name === params.name);
+    const tool = tools.find((t) => t.name === params.name);
     const args = params.arguments ?? {};
     const missing = ((tool && tool.inputSchema.required) || []).filter(
       (k) => args[k] === undefined
@@ -684,7 +823,7 @@ export function handleRequest(request, handlers = HANDLERS, context = null) {
   return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${method}` } };
 }
 
-export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
+export function serve({ stdin = process.stdin, stdout = process.stdout, surface = SURFACE } = {}) {
   const rl = createInterface({ input: stdin, terminal: false });
   // Backpressure (review batch 5): when stdout's kernel buffer is full,
   // Response writes are chained so responses stay IN ORDER: the next
@@ -877,7 +1016,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout } = {}) {
         inflight.delete(inflightKey);
       }
     };
-    const response = handleRequest(request, HANDLERS, context);
+    const response = handleRequest(request, surface.handlers, context, surface.tools);
     if (response && typeof response.then === 'function') {
       const rid = request.id;
       const tracked = response.then(
@@ -942,6 +1081,11 @@ const isDirectRun =
   process.argv[1] && (process.argv[1].endsWith('server.js') || process.argv[1].endsWith('pocketpmo-mcp'));
 
 if (isDirectRun) {
+  if (SURFACE.mode === 'legacy') {
+    console.error(
+      "pocketpmo-mcp: no PPMO_API_KEY, so PERT, CPM, EVM and risk scoring use the deprecated local calculators. Version 2.0 runs them on PocketPMO's hosted service (paid plans)."
+    );
+  }
   const rl = serve();
   // Keep the process alive on stdio; exit only after every queued response
   // has actually been written (process.exit here would truncate whatever is

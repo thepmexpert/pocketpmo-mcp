@@ -7,12 +7,12 @@
     "url": "https://github.com/thepmexpert/pocketpmo-mcp",
     "source": "github"
   },
-  "version": "0.3.0",
+  "version": "1.0.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "pocketpmo-mcp",
-      "version": "0.3.0",
+      "version": "1.0.0",
       "transport": {
         "type": "stdio"
       },
@@ -21,6 +21,27 @@
           "name": "PMO_PROJECTS_DIR",
           "description": "Directory containing PocketPMO project JSON export files",
           "isRequired": true,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "PPMO_API_KEY",
+          "description": "PocketPMO API key (paid plans). When set, PERT, CPM, EVM and risk scoring run on PocketPMO's hosted service and its compute tools are listed. Without it the deprecated local calculators answer.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "PPMO_ORGANIZATION_ID",
+          "description": "PocketPMO organization id. Optional with an organization-prefixed key (ppmo_live_<org>__...).",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "PPMO_ENDPOINT",
+          "description": "Hosted MCP endpoint. Defaults to https://mcp.pocketpmo.com/mcp; must be https.",
+          "isRequired": false,
           "format": "string",
           "isSecret": false
         }
