@@ -11,6 +11,9 @@ import {
   TOOL_NAMES,
   VERIFICATION_TOOLS,
   COMPUTE_TOOLS,
+  PROJECT_WRITE_TOOLS,
+  TOOL_GROUPS,
+  scopeForTool,
   schemaFor,
   validate,
 } from '../contract/index.js';
@@ -27,8 +30,8 @@ const walk = (node, visit, at = '#') => {
 };
 
 describe('contract version', () => {
-  test('is 1.4.0 everywhere', () => {
-    assert.equal(CONTRACT_VERSION, '1.4.0');
+  test('is 1.7.0 everywhere', () => {
+    assert.equal(CONTRACT_VERSION, '1.7.0');
     assert.equal(pkg.version, CONTRACT_VERSION);
     assert.equal(pkg.name, '@pocketpmo/mcp-contract');
     assert.equal(SCHEMA['x-contract-version'], CONTRACT_VERSION);
@@ -141,7 +144,7 @@ describe('schema document', () => {
 });
 
 describe('MCP tool descriptors', () => {
-  test('the fourteen contract tools, in order, matching the ToolName enum', () => {
+  test('the thirty-six contract tools, in order, matching the ToolName enum', () => {
     assert.deepEqual(TOOL_NAMES, SCHEMA.$defs.ToolName.enum);
     assert.deepEqual(TOOL_NAMES, [
       'get_capabilities',
@@ -158,18 +161,54 @@ describe('MCP tool descriptors', () => {
       'chance_of_date',
       'explain_forecast',
       'preview_whatif',
+      'validate_plan',
+      'scale_template_wbs',
+      'get_project_snapshot',
+      'get_evm_status',
+      'get_risk_register',
+      'get_calibration',
+      'get_health',
+      'get_decisions_owed',
+      'get_status_brief',
+      'get_assurance_findings',
+      'get_portfolio',
+      'list_project_links',
+      'request_project_link',
+      'record_progress',
+      'update_risk',
+      'commit_whatif_to_wbs',
+      'save_status_report',
+      'log_decision',
+      'get_change_status',
+      'list_events',
+      'subscribe_events',
+      'unsubscribe_events',
     ]);
     assert.deepEqual(TOOLS.map((t) => t.name), TOOL_NAMES);
   });
 
-  test('every tool is in exactly one group: verification (1.3.0) or compute (1.4.0)', () => {
-    assert.deepEqual([...VERIFICATION_TOOLS, ...COMPUTE_TOOLS], TOOL_NAMES);
-    assert.equal(new Set([...VERIFICATION_TOOLS, ...COMPUTE_TOOLS]).size, TOOL_NAMES.length);
+  test('every tool is in exactly one group', () => {
+    const grouped = Object.values(TOOL_GROUPS).flat();
+    assert.deepEqual(grouped, TOOL_NAMES);
+    assert.equal(new Set(grouped).size, TOOL_NAMES.length);
+    assert.deepEqual(Object.keys(TOOL_GROUPS), ['verification', 'compute', 'project_read', 'project_write', 'events']);
+    assert.deepEqual(TOOL_GROUPS.compute, COMPUTE_TOOLS);
+    assert.deepEqual(TOOL_GROUPS.verification, VERIFICATION_TOOLS);
   });
 
-  test('annotations: only verify_project and reverify_with_mitigations write; nothing reaches an open world', () => {
+  test('scopes: verify for billed runs, write for project writes, read for everything else', () => {
+    for (const name of TOOL_NAMES) {
+      const expected = ['verify_project', 'reverify_with_mitigations'].includes(name) ? 'verify'
+        : PROJECT_WRITE_TOOLS.includes(name) && name !== 'get_change_status' ? 'write' : 'read';
+      assert.equal(scopeForTool(name), expected, name);
+    }
+  });
+
+  test('annotations: only billed runs, writes, link requests and subscriptions change state; nothing reaches an open world', () => {
+    const changes = new Set(['verify_project', 'reverify_with_mitigations', 'request_project_link', 'subscribe_events', 'unsubscribe_events',
+      ...PROJECT_WRITE_TOOLS.filter((n) => n !== 'get_change_status')]);
     for (const t of TOOLS) {
-      const writes = t.name === 'verify_project' || t.name === 'reverify_with_mitigations';
+      const writes = changes.has(t.name);
       assert.equal(t.annotations.readOnlyHint, !writes, `${t.name} readOnlyHint`);
       assert.equal(t.annotations.idempotentHint, true, `${t.name} idempotentHint`);
       assert.equal(t.annotations.openWorldHint, false, `${t.name} openWorldHint`);
@@ -199,6 +238,28 @@ describe('MCP tool descriptors', () => {
       chance_of_date: ['ChanceOfDateInput', 'ChanceOfDateResult'],
       explain_forecast: ['ExplainForecastInput', 'ExplainForecastResult'],
       preview_whatif: ['PreviewWhatIfInput', 'PreviewWhatIfResult'],
+      validate_plan: ['ValidatePlanInput', 'ValidatePlanResult'],
+      scale_template_wbs: ['ScaleTemplateWbsInput', 'ScaleTemplateWbsResult'],
+      get_project_snapshot: ['ProjectReadInput', 'GetProjectSnapshotResult'],
+      get_evm_status: ['ProjectReadInput', 'GetEvmStatusResult'],
+      get_risk_register: ['GetRiskRegisterInput', 'GetRiskRegisterResult'],
+      get_calibration: ['ProjectReadInput', 'GetCalibrationResult'],
+      get_health: ['ProjectReadInput', 'GetHealthResult'],
+      get_decisions_owed: ['PagedProjectReadInput', 'GetDecisionsOwedResult'],
+      get_status_brief: ['ProjectReadInput', 'GetStatusBriefResult'],
+      get_assurance_findings: ['PagedProjectReadInput', 'GetAssuranceFindingsResult'],
+      get_portfolio: ['GetPortfolioInput', 'GetPortfolioResult'],
+      list_project_links: ['ListProjectLinksInput', 'ListProjectLinksResult'],
+      request_project_link: ['RequestProjectLinkInput', 'RequestProjectLinkResult'],
+      record_progress: ['RecordProgressInput', 'ChangeReceipt'],
+      update_risk: ['UpdateRiskInput', 'ChangeReceipt'],
+      commit_whatif_to_wbs: ['CommitWhatIfInput', 'ChangeReceipt'],
+      save_status_report: ['SaveStatusReportInput', 'ChangeReceipt'],
+      log_decision: ['LogDecisionInput', 'ChangeReceipt'],
+      get_change_status: ['GetChangeStatusInput', 'ChangeReceipt'],
+      list_events: ['ListEventsInput', 'ListEventsResult'],
+      subscribe_events: ['SubscribeEventsInput', 'SubscribeEventsResult'],
+      unsubscribe_events: ['UnsubscribeEventsInput', 'UnsubscribeEventsResult'],
     });
   });
 

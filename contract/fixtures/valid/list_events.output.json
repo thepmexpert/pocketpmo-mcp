@@ -1,0 +1,26 @@
+{
+  "type": "ListEventsResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "next_cursor": "c00000013",
+    "has_more": false,
+    "events": [
+      {
+        "event_id": "2a3b4c5d-6e7f-4801-9a2b-3c4d5e6f7a8b",
+        "type": "rag_changed",
+        "occurred_at": "2027-03-01T09:00:00Z",
+        "organization_id": "org_acme",
+        "project_id": "p-101",
+        "slack_channel_ids": [
+          "C0123ABCD"
+        ],
+        "summary": "Northgate moved from green to amber.",
+        "data": {
+          "from": "green",
+          "to": "amber"
+        },
+        "cursor": "c00000013"
+      }
+    ]
+  }
+}

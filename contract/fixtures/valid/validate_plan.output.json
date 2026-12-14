@@ -1,0 +1,20 @@
+{
+  "type": "ValidatePlanResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "valid": false,
+    "task_count": 2,
+    "issues": [
+      {
+        "task_id": "build",
+        "rule": "estimate_order",
+        "message": "optimistic must not exceed most likely, which must not exceed pessimistic"
+      },
+      {
+        "task_id": "build",
+        "rule": "unknown_dependency",
+        "message": "depends on a task that is not in the plan"
+      }
+    ]
+  }
+}

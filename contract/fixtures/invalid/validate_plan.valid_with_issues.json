@@ -1,0 +1,21 @@
+{
+  "type": "ValidatePlanResult",
+  "expect": [
+    {
+      "path": "/valid",
+      "rule": "const"
+    }
+  ],
+  "value": {
+    "contract_version": "1.7.0",
+    "valid": true,
+    "task_count": 1,
+    "issues": [
+      {
+        "task_id": "a",
+        "rule": "missing_estimate",
+        "message": "needs optimistic, most likely and pessimistic"
+      }
+    ]
+  }
+}

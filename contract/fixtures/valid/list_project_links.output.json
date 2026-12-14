@@ -1,0 +1,17 @@
+{
+  "type": "ListProjectLinksResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "links": [
+      {
+        "project_id": "p-101",
+        "project_name": "Northgate",
+        "slack_channel_id": "C0123ABCD",
+        "linked_by": "owner@example.com",
+        "linked_at": "2027-02-01T09:00:00Z",
+        "snapshot_at": "2027-03-01T09:00:00Z"
+      }
+    ],
+    "requests": []
+  }
+}

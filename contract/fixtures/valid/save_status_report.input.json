@@ -1,0 +1,41 @@
+{
+  "type": "SaveStatusReportInput",
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "ss-1",
+    "week_id": "2027-W09",
+    "rag": {
+      "status": "amber",
+      "summary": "Vendor delay is eating float."
+    },
+    "milestones": [
+      {
+        "name": "Cut-over",
+        "due_date": "2027-04-01",
+        "days_overdue": 0
+      }
+    ],
+    "risks": [
+      {
+        "id": "r1",
+        "name": "Vendor delay",
+        "score": 16
+      }
+    ],
+    "finish_p50": "2027-06-20",
+    "finish_p90": "2027-07-10",
+    "spi": 0.9,
+    "cpi": 0.95
+  }
+}

@@ -43,13 +43,17 @@ function expectedTs(schema) {
   }
   if ('const' in schema) return JSON.stringify(schema.const);
   if (schema.enum) return literalUnion(schema.enum);
-  const prim = { string: 'string', integer: 'number', number: 'number', boolean: 'boolean', null: 'null' };
+  const prim = { string: 'string', integer: 'number', number: 'number', boolean: 'boolean', null: 'null', object: 'Record<string, unknown>' };
   if (Array.isArray(schema.type)) return schema.type.map((t) => prim[t]).join(' | ');
   if (schema.type === 'array') {
     const inner = expectedTs(schema.items);
     return inner.includes('|') ? `(${inner})[]` : `${inner}[]`;
   }
-  if (schema.type === 'object') return `Record<string, ${expectedTs(schema.additionalProperties)}>`;
+  if (schema.type === 'object') {
+    // An open object without a value schema is a bag of unknown values.
+    const values = schema.additionalProperties;
+    return values && typeof values === 'object' ? `Record<string, ${expectedTs(values)}>` : 'Record<string, unknown>';
+  }
   return prim[schema.type];
 }
 // A named literal-union alias (e.g. ValidationRule) stands for its inline enum.

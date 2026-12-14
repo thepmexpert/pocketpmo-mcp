@@ -1,0 +1,32 @@
+{
+  "type": "GetPortfolioResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "projects": [
+      {
+        "project_id": "p-101",
+        "project_name": "Northgate",
+        "rag_status": "amber",
+        "cpi": 0.95,
+        "spi": 0.9,
+        "budget": 480000,
+        "spent": 203500,
+        "p80": "2027-06-30",
+        "snapshot_at": "2027-03-01T09:00:00Z",
+        "stale": false
+      }
+    ],
+    "summary": {
+      "total_projects": 1,
+      "red": 0,
+      "amber": 1,
+      "green": 0,
+      "not_forecast": 0,
+      "total_budget": 480000,
+      "total_spent": 203500,
+      "strategy_alignment_pct": null
+    },
+    "next_cursor": null,
+    "total": 1
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "type": "ScaleTemplateWbsResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "template_id": "software",
+    "scale_factor": 1.25,
+    "original_critical_path_days": 96,
+    "scaled_critical_path_days": 120,
+    "scaled_wbs": {
+      "wbsCode": "1",
+      "name": "Project",
+      "children": [
+        {
+          "wbsCode": "1.1",
+          "name": "Design",
+          "duration": 12.5
+        }
+      ]
+    }
+  }
+}

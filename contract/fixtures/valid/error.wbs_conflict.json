@@ -1,0 +1,14 @@
+{
+  "type": "WbsConflictErrorData",
+  "value": {
+    "error": "WBS_CONFLICT",
+    "retryable": false,
+    "contract_version": "1.7.0",
+    "conflicts": [
+      {
+        "wbs_code": "1.2",
+        "reason": "changed"
+      }
+    ]
+  }
+}

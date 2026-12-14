@@ -1,0 +1,29 @@
+{
+  "type": "GetDecisionsOwedResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "decisions": [
+      {
+        "id": "iss-4",
+        "decision": "Approve the cloud vendor",
+        "week_id": "2027-W08",
+        "owner": "CFO",
+        "decision_maker": {
+          "name": "Jo",
+          "title": "CFO"
+        },
+        "raised_at": "2027-02-20T00:00:00.000Z",
+        "days_waiting": 9,
+        "is_rotting": true
+      }
+    ],
+    "next_cursor": null,
+    "total": 1
+  }
+}

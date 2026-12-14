@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.4.0/mcp-contract.schema.json",
+  "$id": "https://pocketpmo.com/schemas/mcp-contract/1.7.0/mcp-contract.schema.json",
   "title": "PocketPMO x Agent Waffle shared MCP contract",
-  "x-contract-version": "1.4.0",
+  "x-contract-version": "1.7.0",
   "$comment": "Source of truth for @pocketpmo/mcp-contract. Inputs are closed (additionalProperties: false); results are open so older clients tolerate newer servers.",
   "$defs": {
     "ContractVersion": {
@@ -74,8 +74,31 @@
         "estimate_rom",
         "chance_of_date",
         "explain_forecast",
-        "preview_whatif"
-      ]
+        "preview_whatif",
+        "validate_plan",
+        "scale_template_wbs",
+        "get_project_snapshot",
+        "get_evm_status",
+        "get_risk_register",
+        "get_calibration",
+        "get_health",
+        "get_decisions_owed",
+        "get_status_brief",
+        "get_assurance_findings",
+        "get_portfolio",
+        "list_project_links",
+        "request_project_link",
+        "record_progress",
+        "update_risk",
+        "commit_whatif_to_wbs",
+        "save_status_report",
+        "log_decision",
+        "get_change_status",
+        "list_events",
+        "subscribe_events",
+        "unsubscribe_events"
+      ],
+      "description": "Every contract tool. Capabilities.tools lists only the verification tools (the 1.3.0 set); the other groups are listed in Capabilities.tool_groups."
     },
     "ChannelProvider": {
       "type": "string",
@@ -1568,6 +1591,20 @@
         },
         "tool_groups": {
           "$ref": "#/$defs/ToolGroups"
+        },
+        "key_scopes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "verify"
+            ]
+          },
+          "maxItems": 3,
+          "uniqueItems": true,
+          "description": "Scopes of the credential that made this call (1.5.0). read: compute, project reads, events; write: approval-gated writes; verify: verify_project and committed re-verifies."
         }
       },
       "required": [
@@ -2171,10 +2208,22 @@
     },
     "ToolGroups": {
       "type": "object",
-      "description": "Per-group availability (1.4.0). Open: later minors add groups.",
+      "description": "Per-group availability. compute (1.4.0); verification, project_read, project_write, events (1.5.0+). Open: later minors add groups.",
       "properties": {
         "compute": {
           "$ref": "#/$defs/ComputeToolGroup"
+        },
+        "verification": {
+          "$ref": "#/$defs/ToolGroup"
+        },
+        "project_read": {
+          "$ref": "#/$defs/ToolGroup"
+        },
+        "project_write": {
+          "$ref": "#/$defs/ToolGroup"
+        },
+        "events": {
+          "$ref": "#/$defs/ToolGroup"
         }
       },
       "additionalProperties": true
@@ -2310,14 +2359,19 @@
           "minimum": 0,
           "maximum": 100000,
           "description": "Optional target in working days for the completion probability."
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
         }
       },
       "required": [
-        "organization_id",
-        "tasks"
+        "organization_id"
       ],
       "additionalProperties": false,
       "x-semantics": [
+        "exactly one of tasks or verification_id",
         "task ids unique; dependencies refer to tasks in the list"
       ]
     },
@@ -2398,6 +2452,11 @@
         },
         "assumes_independent_durations": {
           "const": true
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "Echoed when the tasks came from a stored verification."
         }
       },
       "required": [
@@ -2433,14 +2492,19 @@
             "ids unique",
             "dependencies name tasks in this list"
           ]
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
         }
       },
       "required": [
-        "organization_id",
-        "tasks"
+        "organization_id"
       ],
       "additionalProperties": false,
       "x-semantics": [
+        "exactly one of tasks or verification_id",
         "task ids unique; dependencies refer to tasks in the list"
       ]
     },
@@ -2505,6 +2569,11 @@
         "project_duration_days": {
           "type": "number",
           "minimum": 0
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "Echoed when the tasks came from a stored verification."
         }
       },
       "required": [
@@ -2649,6 +2718,14 @@
         "currency": {
           "type": "string",
           "pattern": "^[A-Z]{3}$(?!\\n)"
+        },
+        "expenses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EvmExpense"
+          },
+          "maxItems": 10000,
+          "description": "Cost ledger for burn rate (milestone_basis only)."
         }
       },
       "required": [
@@ -2657,7 +2734,8 @@
       "additionalProperties": false,
       "x-semantics": [
         "exactly one of figures or milestone_basis",
-        "status_date required with milestone_basis"
+        "status_date required with milestone_basis",
+        "expenses only with milestone_basis"
       ]
     },
     "EvmMetrics": {
@@ -2782,6 +2860,9 @@
         },
         "earned_schedule": {
           "$ref": "#/$defs/EarnedSchedule"
+        },
+        "burn_rate": {
+          "$ref": "#/$defs/BurnRate"
         }
       },
       "required": [
@@ -3149,17 +3230,22 @@
         "status_date": {
           "$ref": "#/$defs/IsoDate",
           "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
         }
       },
       "required": [
         "organization_id",
-        "tasks",
-        "calendar",
         "date"
       ],
       "additionalProperties": false,
       "x-semantics": [
-        "task ids unique; dependencies refer to tasks in the list"
+        "exactly one of tasks or verification_id",
+        "task ids unique; dependencies refer to tasks in the list",
+        "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
       ]
     },
     "DecidingTask": {
@@ -3277,6 +3363,11 @@
         },
         "resolved_calendar": {
           "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "Echoed when the tasks came from a stored verification."
         }
       },
       "required": [
@@ -3330,16 +3421,21 @@
         "status_date": {
           "$ref": "#/$defs/IsoDate",
           "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
         }
       },
       "required": [
-        "organization_id",
-        "tasks",
-        "calendar"
+        "organization_id"
       ],
       "additionalProperties": false,
       "x-semantics": [
-        "task ids unique; dependencies refer to tasks in the list"
+        "exactly one of tasks or verification_id",
+        "task ids unique; dependencies refer to tasks in the list",
+        "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
       ]
     },
     "ForecastDriver": {
@@ -3430,6 +3526,11 @@
         },
         "resolved_calendar": {
           "$ref": "#/$defs/ResolvedCalendar"
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+          "description": "Echoed when the tasks came from a stored verification."
         }
       },
       "required": [
@@ -3553,6 +3654,3085 @@
         "expected_duration_delta_days",
         "expected_risk_delta_days",
         "mitigations_applied"
+      ],
+      "additionalProperties": true
+    },
+    "EvmExpense": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": -1000000000000000.0,
+          "maximum": 1000000000000000.0
+        },
+        "date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "actual",
+            "committed"
+          ],
+          "description": "Defaults to actual."
+        }
+      },
+      "required": [
+        "amount",
+        "date"
+      ],
+      "additionalProperties": false
+    },
+    "BurnRate": {
+      "type": "object",
+      "properties": {
+        "spent": {
+          "type": "number",
+          "description": "Actual spend to the status date."
+        },
+        "committed": {
+          "type": "number",
+          "description": "Committed spend to the status date."
+        },
+        "daily_burn": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "monthly_burn": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "days_elapsed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "projected_total": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Spend at the planned finish at the current burn."
+        },
+        "budget_used_pct": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "alert_severity": {
+          "type": "string",
+          "enum": [
+            "none",
+            "warning",
+            "critical"
+          ],
+          "description": "PocketPMO budget alert severity at budget_used_pct."
+        }
+      },
+      "required": [
+        "spent",
+        "committed",
+        "daily_burn",
+        "days_elapsed",
+        "budget_used_pct",
+        "alert_severity"
+      ],
+      "additionalProperties": true
+    },
+    "PlanTaskDraft": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "optimistic": {
+          "type": "number"
+        },
+        "most_likely": {
+          "type": "number"
+        },
+        "pessimistic": {
+          "type": "number"
+        },
+        "dependencies": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 5000
+        }
+      },
+      "required": [
+        "id",
+        "dependencies"
+      ],
+      "additionalProperties": false,
+      "description": "A task as drafted: values are checked by validate_plan, not by the schema."
+    },
+    "ValidatePlanInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "start_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanTaskDraft"
+          },
+          "maxItems": 5000,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "organization_id",
+        "tasks"
+      ],
+      "additionalProperties": false
+    },
+    "PlanIssue": {
+      "type": "object",
+      "properties": {
+        "task_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "rule": {
+          "type": "string",
+          "enum": [
+            "missing_estimate",
+            "estimate_order",
+            "not_finite",
+            "negative",
+            "duplicate_id",
+            "unknown_dependency",
+            "self_dependency",
+            "cycle",
+            "empty_plan",
+            "invalid_start_date"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "task_id",
+        "rule",
+        "message"
+      ],
+      "additionalProperties": true
+    },
+    "ValidatePlanResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanIssue"
+          },
+          "maxItems": 1000
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "cycle": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": 5001,
+          "description": "One dependency loop, first id repeated at the end."
+        },
+        "task_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "valid",
+        "issues",
+        "task_count"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "valid is true exactly when issues is empty"
+      ]
+    },
+    "WbsNode": {
+      "type": "object",
+      "description": "A WBS node as the PocketPMO app stores it (open; children recurse).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "duration": {
+          "type": "number",
+          "minimum": 0
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WbsNode"
+          },
+          "maxItems": 1000
+        }
+      },
+      "additionalProperties": true
+    },
+    "ScaleTemplateWbsInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "template_id": {
+          "type": "string",
+          "enum": [
+            "software",
+            "construction",
+            "marketing"
+          ],
+          "description": "A PocketPMO plan template."
+        },
+        "template_wbs": {
+          "$ref": "#/$defs/WbsNode"
+        },
+        "project_duration_days": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_duration_days"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "exactly one of template_id or template_wbs"
+      ]
+    },
+    "ScaleTemplateWbsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "scaled_wbs": {
+          "$ref": "#/$defs/WbsNode"
+        },
+        "scale_factor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "original_critical_path_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "scaled_critical_path_days": {
+          "type": "number",
+          "minimum": 0
+        },
+        "template_id": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "contract_version",
+        "scaled_wbs",
+        "scale_factor",
+        "original_critical_path_days",
+        "scaled_critical_path_days"
+      ],
+      "additionalProperties": true
+    },
+    "ToolGroup": {
+      "type": "object",
+      "properties": {
+        "entitled": {
+          "type": "boolean"
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$(?!\\n)"
+          },
+          "maxItems": 100,
+          "uniqueItems": true,
+          "description": "Tool names in this group (plain strings, so newer servers can add tools)."
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "integer",
+              "number",
+              "string",
+              "null"
+            ]
+          },
+          "description": "Per-group limits, e.g. max_page_size."
+        }
+      },
+      "required": [
+        "entitled",
+        "tools"
+      ],
+      "additionalProperties": true
+    },
+    "ProjectReadInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate",
+          "description": "As-of date; defaults to today (UTC)."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false
+    },
+    "PagedProjectReadInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$(?!\\n)",
+          "description": "Opaque cursor from next_cursor."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Page size; defaults to 25."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false
+    },
+    "SnapshotCounts": {
+      "type": "object",
+      "properties": {
+        "activities": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "work_packages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "risks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_risks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "milestones": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expenses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stakeholders": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resources": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "team_members": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "status_reports": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "activities",
+        "risks",
+        "milestones",
+        "expenses",
+        "stakeholders",
+        "resources"
+      ],
+      "additionalProperties": true
+    },
+    "SnapshotMilestone": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "planned_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "progress": {
+          "type": "number",
+          "enum": [
+            0,
+            0.1,
+            1
+          ]
+        },
+        "percentage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "cost": {
+          "type": "number",
+          "minimum": 0
+        },
+        "actual_finish_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "progress"
+      ],
+      "additionalProperties": true
+    },
+    "SnapshotPerson": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "role": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "quadrant": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": true
+    },
+    "GetProjectSnapshotResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "start_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "end_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "promised_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "budget": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "currency": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 3
+        },
+        "manager": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "progress_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "counts": {
+          "$ref": "#/$defs/SnapshotCounts"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotMilestone"
+          },
+          "maxItems": 100
+        },
+        "stakeholders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotPerson"
+          },
+          "maxItems": 100
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SnapshotPerson"
+          },
+          "maxItems": 100
+        },
+        "truncated": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "milestones",
+              "stakeholders",
+              "resources"
+            ]
+          },
+          "maxItems": 3,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "counts",
+        "milestones",
+        "stakeholders",
+        "resources",
+        "truncated"
+      ],
+      "additionalProperties": true
+    },
+    "GetEvmStatusResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "evm": {
+          "$ref": "#/$defs/ComputeEvmResult"
+        },
+        "burn_rate": {
+          "$ref": "#/$defs/BurnRate"
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "status_date",
+        "evm"
+      ],
+      "additionalProperties": true,
+      "description": "EVM from the project's milestones at the status date, plus burn rate from its cost ledger."
+    },
+    "RegisterRisk": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "category": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "probability": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "impact": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "mitigated",
+            "closed"
+          ]
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "mitigation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2000
+        },
+        "next_review_date": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "probability",
+        "impact",
+        "score",
+        "level",
+        "status"
+      ],
+      "additionalProperties": true
+    },
+    "GetRiskRegisterInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$(?!\\n)",
+          "description": "Opaque cursor from next_cursor."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Page size; defaults to 25."
+        },
+        "include_closed": {
+          "type": "boolean",
+          "description": "Defaults to false."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false
+    },
+    "GetRiskRegisterResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RegisterRisk"
+          },
+          "maxItems": 100
+        },
+        "counts": {
+          "$ref": "#/$defs/RiskLevelCounts"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "risks",
+        "counts",
+        "next_cursor",
+        "total"
+      ],
+      "additionalProperties": true,
+      "description": "Ranked highest score first; counts cover every risk returned by the filter, not just this page."
+    },
+    "CalibrationSeries": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mean_signed_error_days": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "mean_absolute_error_days": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "bias": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "precision_trend": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "count"
+      ],
+      "additionalProperties": true
+    },
+    "CalibrationNudge": {
+      "type": "object",
+      "properties": {
+        "rule_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "priority": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rule_id",
+        "message"
+      ],
+      "additionalProperties": true
+    },
+    "GetCalibrationResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "no_trail",
+            "insufficient_data",
+            "ready"
+          ]
+        },
+        "usable_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resolved_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "needed_min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "series": {
+          "type": "object",
+          "properties": {
+            "defendable": {
+              "$ref": "#/$defs/CalibrationSeries"
+            },
+            "promised": {
+              "$ref": "#/$defs/CalibrationSeries"
+            }
+          },
+          "required": [],
+          "additionalProperties": true
+        },
+        "nudges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CalibrationNudge"
+          },
+          "maxItems": 10
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "status",
+        "usable_count",
+        "nudges"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "series only when status is ready"
+      ]
+    },
+    "VitalStatus": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "week_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "actual": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "goal": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "on_track",
+            "off_track",
+            "no_data"
+          ]
+        },
+        "off_track_streak": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "metric_id",
+        "name",
+        "status",
+        "off_track_streak"
+      ],
+      "additionalProperties": true
+    },
+    "ForecastDrift": {
+      "type": "object",
+      "properties": {
+        "previous_p80": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "current_p80": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "drift_days": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "drift_days"
+      ],
+      "additionalProperties": true
+    },
+    "GetHealthResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "rag_status": {
+          "type": "string",
+          "enum": [
+            "green",
+            "amber",
+            "red",
+            "not_forecast"
+          ]
+        },
+        "rag_summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "cpi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "notify": {
+          "type": "boolean",
+          "description": "Whether PocketPMO would send a RAG notification for this state."
+        },
+        "vitals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VitalStatus"
+          },
+          "maxItems": 50
+        },
+        "forecast_drift": {
+          "$ref": "#/$defs/ForecastDrift"
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "rag_status",
+        "rag_summary",
+        "vitals"
+      ],
+      "additionalProperties": true
+    },
+    "DecisionOwed": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "decision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "week_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "decision_maker": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            }
+          },
+          "additionalProperties": true
+        },
+        "raised_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        },
+        "days_waiting": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "is_rotting": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "decision",
+        "owner",
+        "days_waiting",
+        "is_rotting"
+      ],
+      "additionalProperties": true
+    },
+    "GetDecisionsOwedResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "decisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DecisionOwed"
+          },
+          "maxItems": 100
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "decisions",
+        "next_cursor",
+        "total"
+      ],
+      "additionalProperties": true,
+      "description": "Most-waiting first."
+    },
+    "StatusChange": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "rag",
+            "milestone",
+            "risk",
+            "finishDate",
+            "metric"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": true
+    },
+    "GetStatusBriefResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "narrative": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "percent_complete": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "elapsed_percent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "variance": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "overdue": {
+          "type": "boolean"
+        },
+        "week_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "previous_week_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "is_first_report": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatusChange"
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "narrative",
+        "overdue",
+        "is_first_report",
+        "changes"
+      ],
+      "additionalProperties": true
+    },
+    "AssuranceFinding": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "rule": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "severity": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "observed_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        },
+        "schedule_impact": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": true
+        },
+        "case_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "id",
+        "rule",
+        "severity",
+        "summary",
+        "source"
+      ],
+      "additionalProperties": true
+    },
+    "GetAssuranceFindingsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime",
+          "description": "When the app last pushed this project's data."
+        },
+        "snapshot_age_days": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "stale": {
+          "type": "boolean",
+          "description": "True when the snapshot is older than 7 days."
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AssuranceFinding"
+          },
+          "maxItems": 100
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "project_id",
+        "project_name",
+        "snapshot_at",
+        "snapshot_age_days",
+        "stale",
+        "findings",
+        "next_cursor",
+        "total"
+      ],
+      "additionalProperties": true
+    },
+    "GetPortfolioInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "status_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$(?!\\n)",
+          "description": "Opaque cursor from next_cursor."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Page size; defaults to 25."
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false,
+      "description": "Projects shared with this channel."
+    },
+    "PortfolioProject": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "rag_status": {
+          "type": "string",
+          "enum": [
+            "green",
+            "amber",
+            "red",
+            "not_forecast"
+          ]
+        },
+        "cpi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spi": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "budget": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "spent": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "p80": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 10
+        },
+        "snapshot_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "stale": {
+          "type": "boolean"
+        },
+        "strategy_pillar": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name",
+        "rag_status",
+        "snapshot_at",
+        "stale"
+      ],
+      "additionalProperties": true
+    },
+    "GetPortfolioResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PortfolioProject"
+          },
+          "maxItems": 100
+        },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "total_projects": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "red": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "amber": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "green": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_forecast": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total_budget": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "total_spent": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "strategy_alignment_pct": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "total_projects"
+          ],
+          "additionalProperties": true
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "contract_version",
+        "projects",
+        "summary",
+        "next_cursor",
+        "total"
+      ],
+      "additionalProperties": true
+    },
+    "ProjectLink": {
+      "type": "object",
+      "properties": {
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "linked_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "linked_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "snapshot_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name",
+        "slack_channel_id",
+        "linked_at"
+      ],
+      "additionalProperties": true
+    },
+    "LinkRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "approved",
+            "declined"
+          ]
+        },
+        "requested_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[UWB][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack user id."
+        }
+      },
+      "required": [
+        "request_id",
+        "slack_channel_id",
+        "project_name",
+        "status",
+        "requested_at"
+      ],
+      "additionalProperties": true
+    },
+    "ListProjectLinksInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false
+    },
+    "ListProjectLinksResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectLink"
+          },
+          "maxItems": 500
+        },
+        "requests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LinkRequest"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "contract_version",
+        "links",
+        "requests"
+      ],
+      "additionalProperties": true
+    },
+    "RequestProjectLinkInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "project_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The project name the channel uses (e.g. from its verified plan)."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)",
+          "description": "The app project id, when known."
+        },
+        "requested_by": {
+          "type": "string",
+          "pattern": "^[UWB][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack user id."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id",
+        "project_name",
+        "requested_by",
+        "idempotency_key"
+      ],
+      "additionalProperties": false,
+      "description": "Ask the project's owner in PocketPMO to share a project with this channel. Nothing is shared until the owner approves in the app."
+    },
+    "RequestProjectLinkResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "request": {
+          "$ref": "#/$defs/LinkRequest"
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "contract_version",
+        "request"
+      ],
+      "additionalProperties": true
+    },
+    "Actor": {
+      "type": "object",
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "pattern": "^[UWB][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack user id."
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "user_id"
+      ],
+      "additionalProperties": false
+    },
+    "WriteContext": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "slack_thread_ts": {
+          "type": "string",
+          "pattern": "^[0-9]{1,12}\\.[0-9]{1,8}$(?!\\n)"
+        },
+        "requested_by": {
+          "$ref": "#/$defs/Actor"
+        },
+        "approved_by": {
+          "$ref": "#/$defs/Actor",
+          "description": "The person who clicked Approve. Waffle never sends a write without one."
+        }
+      },
+      "required": [
+        "organization_id",
+        "project_id",
+        "slack_channel_id",
+        "requested_by",
+        "approved_by"
+      ],
+      "additionalProperties": false
+    },
+    "MilestoneProgress": {
+      "type": "object",
+      "properties": {
+        "milestone_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "progress": {
+          "type": "number",
+          "enum": [
+            0,
+            0.1,
+            1
+          ]
+        },
+        "actual_finish_date": {
+          "$ref": "#/$defs/IsoDate"
+        }
+      },
+      "required": [
+        "milestone_id",
+        "progress"
+      ],
+      "additionalProperties": false
+    },
+    "ExpenseEntry": {
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": -1000000000000000.0,
+          "maximum": 1000000000000000.0
+        },
+        "date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "actual",
+            "committed"
+          ]
+        },
+        "wbs_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "cbs_category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "vendor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "amount",
+        "date",
+        "description",
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "RecordProgressInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/WriteContext"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MilestoneProgress"
+          },
+          "maxItems": 200
+        },
+        "expenses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExpenseEntry"
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "context",
+        "idempotency_key"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "at least one milestone or expense",
+        "milestone ids unique"
+      ]
+    },
+    "UpdateRiskInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/WriteContext"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "risk_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "open",
+            "mitigated",
+            "closed"
+          ]
+        },
+        "probability": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "impact": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "context",
+        "idempotency_key",
+        "risk_id"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "at least one of status, probability, impact"
+      ]
+    },
+    "WbsLeafEstimate": {
+      "type": "object",
+      "properties": {
+        "wbs_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "optimistic": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "most_likely": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "pessimistic": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "wbs_code",
+        "optimistic",
+        "most_likely",
+        "pessimistic"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "optimistic <= most_likely <= pessimistic"
+      ]
+    },
+    "CommitWhatIfInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/WriteContext"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "patches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WbsLeafEstimate"
+          },
+          "maxItems": 1000,
+          "minItems": 1
+        },
+        "expected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WbsLeafEstimate"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "description": "The leaf estimates the what-if was computed from; a drift since then is WBS_CONFLICT."
+        },
+        "verification_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "context",
+        "idempotency_key",
+        "patches",
+        "expected"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "wbs codes unique in patches and in expected",
+        "every patch has an expected entry"
+      ]
+    },
+    "StatusReportMilestone": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "due_date": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "days_overdue": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "StatusReportRisk": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "SaveStatusReportInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/WriteContext"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "week_id": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$(?!\\n)"
+        },
+        "rag": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "green",
+                "amber",
+                "red"
+              ]
+            },
+            "summary": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "status",
+            "summary"
+          ],
+          "additionalProperties": false
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatusReportMilestone"
+          },
+          "maxItems": 100
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StatusReportRisk"
+          },
+          "maxItems": 100
+        },
+        "finish_p50": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "finish_p90": {
+          "$ref": "#/$defs/IsoDate"
+        },
+        "spi": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "cpi": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "context",
+        "idempotency_key",
+        "week_id",
+        "rag"
+      ],
+      "additionalProperties": false,
+      "x-semantics": [
+        "finish_p90 not before finish_p50"
+      ]
+    },
+    "LogDecisionInput": {
+      "type": "object",
+      "properties": {
+        "context": {
+          "$ref": "#/$defs/WriteContext"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "decision_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "resolution": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "decided_by": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "context",
+        "idempotency_key",
+        "decision_id",
+        "resolution"
+      ],
+      "additionalProperties": false
+    },
+    "ChangeReceipt": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "change_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "record_progress",
+            "update_risk",
+            "commit_whatif_to_wbs",
+            "save_status_report",
+            "log_decision"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "applied",
+            "rejected"
+          ]
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "requested_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "applied_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "rejection_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "web_app_url": {
+          "$ref": "#/$defs/HttpsUrl"
+        }
+      },
+      "required": [
+        "contract_version",
+        "change_id",
+        "kind",
+        "status",
+        "project_id",
+        "requested_at",
+        "summary"
+      ],
+      "additionalProperties": true,
+      "description": "A write is queued for the project's app to apply; status moves to applied or rejected.",
+      "x-semantics": [
+        "applied_at only when applied; rejection_reason only when rejected"
+      ]
+    },
+    "GetChangeStatusInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "change_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id",
+        "change_id"
+      ],
+      "additionalProperties": false
+    },
+    "WbsConflictErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "WBS_CONFLICT"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "wbs_code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "missing",
+                  "changed",
+                  "not_leaf"
+                ]
+              }
+            },
+            "required": [
+              "wbs_code",
+              "reason"
+            ],
+            "additionalProperties": true
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "conflicts"
+      ],
+      "additionalProperties": true
+    },
+    "ProjectNotLinkedErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "PROJECT_NOT_LINKED"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version"
+      ],
+      "additionalProperties": true,
+      "description": "Also returned for a project that does not exist or belongs to another organization, so existence is never leaked."
+    },
+    "InsufficientScopeErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "INSUFFICIENT_SCOPE"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "required_scope": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write",
+            "verify"
+          ]
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version",
+        "required_scope"
+      ],
+      "additionalProperties": true
+    },
+    "ChangeNotFoundErrorData": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "const": "CHANGE_NOT_FOUND"
+        },
+        "retryable": {
+          "type": "boolean"
+        },
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "change_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "error",
+        "retryable",
+        "contract_version"
+      ],
+      "additionalProperties": true
+    },
+    "EventType": {
+      "type": "string",
+      "enum": [
+        "snapshot_updated",
+        "rag_changed",
+        "calibration_nudge",
+        "forecast_drift",
+        "assurance_finding",
+        "change_applied",
+        "change_rejected",
+        "link_changed",
+        "resource_updated"
+      ]
+    },
+    "ProjectEvent": {
+      "type": "object",
+      "properties": {
+        "event_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "type": {
+          "$ref": "#/$defs/EventType"
+        },
+        "occurred_at": {
+          "$ref": "#/$defs/IsoDateTime"
+        },
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+            "description": "Slack channel id the project is shared with."
+          },
+          "maxItems": 100
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "cursor": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$(?!\\n)",
+          "description": "Opaque cursor from next_cursor."
+        }
+      },
+      "required": [
+        "event_id",
+        "type",
+        "occurred_at",
+        "organization_id",
+        "project_id",
+        "slack_channel_ids",
+        "summary",
+        "cursor"
+      ],
+      "additionalProperties": true
+    },
+    "ListEventsInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[A-Za-z0-9_-]+$(?!\\n)",
+          "description": "Return events after this cursor; omit for the most recent page."
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventType"
+          },
+          "maxItems": 9,
+          "uniqueItems": true
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Page size; defaults to 25."
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id"
+      ],
+      "additionalProperties": false
+    },
+    "ListEventsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectEvent"
+          },
+          "maxItems": 100
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "contract_version",
+        "events",
+        "next_cursor",
+        "has_more"
+      ],
+      "additionalProperties": true,
+      "description": "Oldest first."
+    },
+    "SubscribeEventsInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "slack_channel_id": {
+          "type": "string",
+          "pattern": "^[CGD][A-Z0-9]{2,63}$(?!\\n)",
+          "description": "Slack channel id the project is shared with."
+        },
+        "url": {
+          "$ref": "#/$defs/HttpsUrl"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventType"
+          },
+          "maxItems": 9,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "organization_id",
+        "slack_channel_id",
+        "url",
+        "types",
+        "idempotency_key"
+      ],
+      "additionalProperties": false
+    },
+    "SubscribeEventsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "subscription_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "signing_secret": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 128,
+          "description": "Returned once. Deliveries carry X-PocketPMO-Signature: t=<unix>,v1=<hex HMAC-SHA256 of '<t>.<body>'>."
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EventType"
+          },
+          "maxItems": 9,
+          "minItems": 1
+        }
+      },
+      "required": [
+        "contract_version",
+        "subscription_id",
+        "types"
+      ],
+      "additionalProperties": true,
+      "x-semantics": [
+        "signing_secret only on first creation; a replay of the same idempotency_key omits it"
+      ]
+    },
+    "UnsubscribeEventsInput": {
+      "type": "object",
+      "properties": {
+        "organization_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+        },
+        "subscription_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        }
+      },
+      "required": [
+        "organization_id",
+        "subscription_id"
+      ],
+      "additionalProperties": false
+    },
+    "UnsubscribeEventsResult": {
+      "type": "object",
+      "properties": {
+        "contract_version": {
+          "$ref": "#/$defs/ContractVersion"
+        },
+        "subscription_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+        },
+        "removed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "contract_version",
+        "subscription_id",
+        "removed"
       ],
       "additionalProperties": true
     }

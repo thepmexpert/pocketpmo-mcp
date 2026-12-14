@@ -1,0 +1,13 @@
+{
+  "type": "ListEventsInput",
+  "value": {
+    "organization_id": "org_acme",
+    "slack_channel_id": "C0123ABCD",
+    "after": "c00000012",
+    "types": [
+      "rag_changed",
+      "forecast_drift"
+    ],
+    "limit": 50
+  }
+}

@@ -25,6 +25,10 @@ const DATA_TYPE = Object.freeze({
   UNAUTHORIZED: 'UnauthorizedErrorData',
   VERIFICATION_NOT_FOUND: 'VerificationNotFoundErrorData',
   INVALID_PARAMS: 'InvalidParamsErrorData',
+  WBS_CONFLICT: 'WbsConflictErrorData',
+  PROJECT_NOT_LINKED: 'ProjectNotLinkedErrorData',
+  INSUFFICIENT_SCOPE: 'InsufficientScopeErrorData',
+  CHANGE_NOT_FOUND: 'ChangeNotFoundErrorData',
 });
 export const ERROR_DATA_TYPES = DATA_TYPE;
 

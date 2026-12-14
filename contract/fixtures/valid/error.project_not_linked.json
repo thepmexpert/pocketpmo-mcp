@@ -1,0 +1,10 @@
+{
+  "type": "ProjectNotLinkedErrorData",
+  "value": {
+    "error": "PROJECT_NOT_LINKED",
+    "retryable": false,
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "slack_channel_id": "C0123ABCD"
+  }
+}

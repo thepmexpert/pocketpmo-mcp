@@ -1,0 +1,33 @@
+{
+  "type": "RecordProgressInput",
+  "value": {
+    "context": {
+      "organization_id": "org_acme",
+      "project_id": "p-101",
+      "slack_channel_id": "C0123ABCD",
+      "requested_by": {
+        "user_id": "U0123ABCD"
+      },
+      "approved_by": {
+        "user_id": "U0999ZZZZ",
+        "display_name": "Dana"
+      }
+    },
+    "idempotency_key": "rp-1",
+    "milestones": [
+      {
+        "milestone_id": "m2",
+        "progress": 1,
+        "actual_finish_date": "2027-03-01"
+      }
+    ],
+    "expenses": [
+      {
+        "amount": 12000,
+        "date": "2027-03-01",
+        "description": "Migration contractor",
+        "type": "actual"
+      }
+    ]
+  }
+}

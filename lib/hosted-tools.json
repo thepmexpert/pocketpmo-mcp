@@ -1,5 +1,5 @@
 {
-  "contract_version": "1.4.0",
+  "contract_version": "1.7.0",
   "tools": [
     {
       "name": "compute_pert",
@@ -122,13 +122,17 @@
                 "minimum": 0,
                 "maximum": 100000,
                 "description": "Optional target in working days for the completion probability."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
               }
             },
-            "required": [
-              "tasks"
-            ],
+            "required": [],
             "additionalProperties": false,
             "x-semantics": [
+              "exactly one of tasks or verification_id",
               "task ids unique; dependencies refer to tasks in the list"
             ]
           }
@@ -221,6 +225,11 @@
               },
               "assumes_independent_durations": {
                 "const": true
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
               }
             },
             "required": [
@@ -313,13 +322,17 @@
                   "ids unique",
                   "dependencies name tasks in this list"
                 ]
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
               }
             },
-            "required": [
-              "tasks"
-            ],
+            "required": [],
             "additionalProperties": false,
             "x-semantics": [
+              "exactly one of tasks or verification_id",
               "task ids unique; dependencies refer to tasks in the list"
             ]
           }
@@ -396,6 +409,11 @@
               "project_duration_days": {
                 "type": "number",
                 "minimum": 0
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
               }
             },
             "required": [
@@ -562,14 +580,49 @@
               "currency": {
                 "type": "string",
                 "pattern": "^[A-Z]{3}$(?!\\n)"
+              },
+              "expenses": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/EvmExpense"
+                },
+                "maxItems": 10000,
+                "description": "Cost ledger for burn rate (milestone_basis only)."
               }
             },
             "required": [],
             "additionalProperties": false,
             "x-semantics": [
               "exactly one of figures or milestone_basis",
-              "status_date required with milestone_basis"
+              "status_date required with milestone_basis",
+              "expenses only with milestone_basis"
             ]
+          },
+          "EvmExpense": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "minimum": -1000000000000000,
+                "maximum": 1000000000000000
+              },
+              "date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "actual",
+                  "committed"
+                ],
+                "description": "Defaults to actual."
+              }
+            },
+            "required": [
+              "amount",
+              "date"
+            ],
+            "additionalProperties": false
           }
         }
       },
@@ -711,6 +764,9 @@
               },
               "earned_schedule": {
                 "$ref": "#/$defs/EarnedSchedule"
+              },
+              "burn_rate": {
+                "$ref": "#/$defs/BurnRate"
               }
             },
             "required": [
@@ -719,6 +775,67 @@
               "metrics",
               "unavailable",
               "rag_status"
+            ],
+            "additionalProperties": true
+          },
+          "BurnRate": {
+            "type": "object",
+            "properties": {
+              "spent": {
+                "type": "number",
+                "description": "Actual spend to the status date."
+              },
+              "committed": {
+                "type": "number",
+                "description": "Committed spend to the status date."
+              },
+              "daily_burn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "monthly_burn": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "days_elapsed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "projected_total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Spend at the planned finish at the current burn."
+              },
+              "budget_used_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "alert_severity": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "warning",
+                  "critical"
+                ],
+                "description": "PocketPMO budget alert severity at budget_used_pct."
+              }
+            },
+            "required": [
+              "spent",
+              "committed",
+              "daily_burn",
+              "days_elapsed",
+              "budget_used_pct",
+              "alert_severity"
             ],
             "additionalProperties": true
           }
@@ -1279,16 +1396,21 @@
               "status_date": {
                 "$ref": "#/$defs/IsoDate",
                 "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
               }
             },
             "required": [
-              "tasks",
-              "calendar",
               "date"
             ],
             "additionalProperties": false,
             "x-semantics": [
-              "task ids unique; dependencies refer to tasks in the list"
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list",
+              "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
             ]
           }
         }
@@ -1485,6 +1607,11 @@
               },
               "resolved_calendar": {
                 "$ref": "#/$defs/ResolvedCalendar"
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
               }
             },
             "required": [
@@ -1685,15 +1812,19 @@
               "status_date": {
                 "$ref": "#/$defs/IsoDate",
                 "description": "As-of date. Defaults to calendar.start_date (a plan forecast)."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification of this organization to take the tasks (and, for forecasts, the calendar) from, instead of sending tasks."
               }
             },
-            "required": [
-              "tasks",
-              "calendar"
-            ],
+            "required": [],
             "additionalProperties": false,
             "x-semantics": [
-              "task ids unique; dependencies refer to tasks in the list"
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list",
+              "calendar required with tasks; optional with verification_id (defaults to the stored run's calendar)"
             ]
           }
         }
@@ -1928,6 +2059,11 @@
               },
               "resolved_calendar": {
                 "$ref": "#/$defs/ResolvedCalendar"
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "Echoed when the tasks came from a stored verification."
               }
             },
             "required": [
@@ -1946,6 +2082,332 @@
             "x-semantics": [
               "target_chance requires target_go_live_date"
             ]
+          }
+        }
+      }
+    },
+    {
+      "name": "validate_plan",
+      "description": "Pre-flight check of a drafted task plan before building or verifying it: missing or out-of-order three-point estimates, non-finite or negative values, duplicate ids, unknown or self dependencies and dependency loops, each reported with the task id. Never refuses a bad plan: it says what is wrong. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ValidatePlanInput",
+        "$defs": {
+          "IsoDate": {
+            "type": "string",
+            "pattern": "^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$(?!\\n)",
+            "format": "date",
+            "description": "Calendar date YYYY-MM-DD (must exist)."
+          },
+          "PlanTaskDraft": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "optimistic": {
+                "type": "number"
+              },
+              "most_likely": {
+                "type": "number"
+              },
+              "pessimistic": {
+                "type": "number"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "maxItems": 5000
+              }
+            },
+            "required": [
+              "id",
+              "dependencies"
+            ],
+            "additionalProperties": false,
+            "description": "A task as drafted: values are checked by validate_plan, not by the schema."
+          },
+          "ValidatePlanInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "start_date": {
+                "$ref": "#/$defs/IsoDate"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlanTaskDraft"
+                },
+                "maxItems": 5000,
+                "minItems": 1
+              }
+            },
+            "required": [
+              "tasks"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ValidatePlanResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "PlanIssue": {
+            "type": "object",
+            "properties": {
+              "task_id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "rule": {
+                "type": "string",
+                "enum": [
+                  "missing_estimate",
+                  "estimate_order",
+                  "not_finite",
+                  "negative",
+                  "duplicate_id",
+                  "unknown_dependency",
+                  "self_dependency",
+                  "cycle",
+                  "empty_plan",
+                  "invalid_start_date"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "task_id",
+              "rule",
+              "message"
+            ],
+            "additionalProperties": true
+          },
+          "ValidatePlanResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "valid": {
+                "type": "boolean"
+              },
+              "issues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PlanIssue"
+                },
+                "maxItems": 1000
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "cycle": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "maxItems": 5001,
+                "description": "One dependency loop, first id repeated at the end."
+              },
+              "task_count": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "contract_version",
+              "valid",
+              "issues",
+              "task_count"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "valid is true exactly when issues is empty"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scale_template_wbs",
+      "description": "Scale a PocketPMO plan template (software, construction or marketing) or a given WBS so its critical path fits a project duration: every duration and three-point estimate is scaled by the same factor. Returns the scaled WBS and the factor. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScaleTemplateWbsInput",
+        "$defs": {
+          "WbsNode": {
+            "type": "object",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse).",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/WbsNode"
+                },
+                "maxItems": 1000
+              }
+            },
+            "additionalProperties": true
+          },
+          "ScaleTemplateWbsInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "template_id": {
+                "type": "string",
+                "enum": [
+                  "software",
+                  "construction",
+                  "marketing"
+                ],
+                "description": "A PocketPMO plan template."
+              },
+              "template_wbs": {
+                "$ref": "#/$defs/WbsNode"
+              },
+              "project_duration_days": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 100000
+              }
+            },
+            "required": [
+              "project_duration_days"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of template_id or template_wbs"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ScaleTemplateWbsResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "WbsNode": {
+            "type": "object",
+            "description": "A WBS node as the PocketPMO app stores it (open; children recurse).",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/WbsNode"
+                },
+                "maxItems": 1000
+              }
+            },
+            "additionalProperties": true
+          },
+          "ScaleTemplateWbsResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "scaled_wbs": {
+                "$ref": "#/$defs/WbsNode"
+              },
+              "scale_factor": {
+                "type": "number",
+                "minimum": 0
+              },
+              "original_critical_path_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "scaled_critical_path_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "template_id": {
+                "type": "string",
+                "maxLength": 64
+              }
+            },
+            "required": [
+              "contract_version",
+              "scaled_wbs",
+              "scale_factor",
+              "original_critical_path_days",
+              "scaled_critical_path_days"
+            ],
+            "additionalProperties": true
           }
         }
       }

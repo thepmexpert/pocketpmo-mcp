@@ -1,0 +1,24 @@
+{
+  "type": "ComputePertInput",
+  "expect": [
+    {
+      "path": "/verification_id",
+      "rule": "not_allowed"
+    }
+  ],
+  "value": {
+    "organization_id": "org_acme",
+    "verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90",
+    "tasks": [
+      {
+        "id": "a",
+        "estimate": {
+          "optimistic": 1,
+          "most_likely": 2,
+          "pessimistic": 4
+        },
+        "dependencies": []
+      }
+    ]
+  }
+}

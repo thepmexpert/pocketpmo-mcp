@@ -1,0 +1,34 @@
+{
+  "type": "GetEvmStatusResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "project_id": "p-101",
+    "project_name": "Northgate Platform Migration",
+    "snapshot_at": "2027-03-01T09:00:00Z",
+    "snapshot_age_days": 0,
+    "stale": false,
+    "web_app_url": "https://pocketpmo.com/projects/p-101",
+    "status_date": "2027-03-01",
+    "evm": {
+      "contract_version": "1.7.0",
+      "eac_method": "cpi",
+      "metrics": {
+        "pv": 100,
+        "ev": 90,
+        "ac": 95,
+        "cv": -5,
+        "sv": -10
+      },
+      "unavailable": {},
+      "rag_status": "amber"
+    },
+    "burn_rate": {
+      "spent": 95,
+      "committed": 0,
+      "daily_burn": 1.6,
+      "days_elapsed": 59,
+      "budget_used_pct": 9.5,
+      "alert_severity": "none"
+    }
+  }
+}
