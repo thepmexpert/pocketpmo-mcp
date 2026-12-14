@@ -1,0 +1,36 @@
+{
+  "type": "SimulateScheduleResult",
+  "value": {
+    "contract_version": "1.7.0",
+    "iterations": 2000,
+    "seed": 42,
+    "percentiles_days": {
+      "p10": 3.1,
+      "p50": 4.4,
+      "p80": 5.3,
+      "p90": 5.8
+    },
+    "mean_days": 4.5,
+    "std_dev_days": 0.9,
+    "target_probabilities": [
+      {
+        "target_days": 4,
+        "probability": 0.37
+      },
+      {
+        "target_days": 6,
+        "probability": 0.93
+      }
+    ],
+    "criticality": [
+      {
+        "id": "a",
+        "criticality": 1
+      },
+      {
+        "id": "b",
+        "criticality": 1
+      }
+    ]
+  }
+}

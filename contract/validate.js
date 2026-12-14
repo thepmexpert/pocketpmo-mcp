@@ -193,6 +193,9 @@ function check(schema, value, path, ctx) {
 // ---------------------------------------------------------------------------
 
 const ORDERED_PERCENTILES = [10, 50, 80, 90];
+const VERIFICATION_TOOL_NAMES = new Set([
+  'get_capabilities', 'verify_project', 'reverify_with_mitigations', 'get_verification', 'list_projects', 'get_project_latest',
+]);
 
 function uniqueIds(items, basePath, ctx, field = 'id') {
   const seen = new Set();
@@ -402,6 +405,10 @@ const SEMANTICS = {
   StoredVerification: checkResult,
 
   Capabilities(c, path, ctx) {
+    // 1.3.0 clients reject unknown names here: newer groups go in tool_groups.
+    c.tools.forEach((name, i) => {
+      if (!VERIFICATION_TOOL_NAMES.has(name)) report(ctx, `${path}/tools/${i}`, 'enum', 'must be one of the verification tools; other tools are listed in tool_groups');
+    });
     if ((!c.verification_entitled || c.verifications_remaining === 0) && c.upgrade_url === undefined) {
       report(ctx, `${path}/upgrade_url`, 'requires_upgrade_url', 'is required when verification is not entitled or the quota is used up');
     } else if (c.tool_groups?.compute?.entitled === false && c.upgrade_url === undefined) {
@@ -498,6 +505,34 @@ const SEMANTICS = {
 
   ScoreRisksInput(x, path, ctx) {
     uniqueIds(x.risks, `${path}/risks`, ctx);
+  },
+
+  ScoreRisksResult(r, path, ctx) {
+    r.risks.forEach((risk, i) => {
+      const score = risk.probability * risk.impact;
+      if (risk.score !== score) report(ctx, `${path}/risks/${i}/score`, 'const', 'must equal probability x impact');
+      const level = score >= 16 ? 'critical' : score >= 10 ? 'high' : score >= 6 ? 'medium' : 'low';
+      if (risk.level !== level) report(ctx, `${path}/risks/${i}/level`, 'const', 'must match the score (critical >= 16, high >= 10, medium >= 6, else low)');
+    });
+  },
+
+  ChanceOfDateResult(r, path, ctx) {
+    if (r.date_passed && r.chance_pct !== null) report(ctx, `${path}/chance_pct`, 'const', 'must be null when date_passed is true');
+    if (!r.date_passed && r.chance_pct === null) report(ctx, `${path}/chance_pct`, 'type', 'must be a number when the date has not passed');
+  },
+
+  SimulateScheduleInput(x, path, ctx) {
+    taskSource(x, path, ctx);
+  },
+
+  DurationPercentiles(p, path, ctx) {
+    if (p.p50 < p.p10) report(ctx, `${path}/p50`, 'percentile_order', 'p50 must not be below p10');
+    if (p.p80 < p.p50) report(ctx, `${path}/p80`, 'percentile_order', 'p80 must not be below p50');
+    if (p.p90 < p.p80) report(ctx, `${path}/p90`, 'percentile_order', 'p90 must not be below p80');
+  },
+
+  ComputeCalibrationResult(r, path, ctx) {
+    if (r.series !== undefined && r.status !== 'ready') report(ctx, `${path}/series`, 'not_allowed', 'is only reported when status is ready');
   },
 
   EstimateRomInput(x, path, ctx) {

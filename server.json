@@ -26,7 +26,7 @@
         },
         {
           "name": "PPMO_API_KEY",
-          "description": "PocketPMO API key (paid plans). When set, PERT, CPM, EVM and risk scoring run on PocketPMO's hosted service and its compute tools are listed. Without it the deprecated local calculators answer.",
+          "description": "PocketPMO API key (paid plans). When set, every calculation runs on PocketPMO's hosted service and its compute tools are listed. Without it the deprecated local calculators answer.",
           "isRequired": false,
           "format": "string",
           "isSecret": true
@@ -40,7 +40,7 @@
         },
         {
           "name": "PPMO_ENDPOINT",
-          "description": "Hosted MCP endpoint. Defaults to https://mcp.pocketpmo.com/mcp; must be https.",
+          "description": "Hosted MCP endpoint. Defaults to https://mcp.pocketpmo.com/mcp; must be https unless the host is loopback (localhost, 127.0.0.1, ::1).",
           "isRequired": false,
           "format": "string",
           "isSecret": false

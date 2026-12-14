@@ -7,7 +7,7 @@ Scope: `pocketpmo-mcp` (contract + stdio server), `cloudpocketpmo`
 
 ## 1. Findings: what the review turned up
 
-### 1.1 Waffle uses only 6 of PocketPMO's capabilities, and all 6 are about verification
+### 1.1 Waffle uses only 6 of PocketPMO's capabilities: verification and project-memory lookups
 
 | Surface | Tools | Used by waffle-os? |
 |---|---|---|
@@ -77,9 +77,11 @@ project after verification.
    public textbook formulas (single-point CPM, basic EVM ratios), never
    PocketPMO's probabilistic engine. Its results are labelled as Waffle
    estimates, and the upgrade path is shown where PocketPMO would add value.
-4. **Additive contract.** Ship everything as `@pocketpmo/mcp-contract` 1.4.x
-   minors with closed inputs, open results, golden fixtures and the existing
-   error and retry catalog. Older Waffle builds keep working.
+4. **Additive contract.** Ship everything as additive
+   `@pocketpmo/mcp-contract` minor releases (1.4.0 compute, 1.5.0 reads,
+   1.6.0 writes, 1.7.0 events) with closed inputs, open results, golden
+   fixtures and the existing error and retry catalog. Older Waffle builds
+   keep working.
 5. **Discoverable.** `get_capabilities` lists which tool groups the org can
    use, so Waffle can degrade per tool group rather than all at once.
 6. **Keep the existing guarantees.** Deterministic seeds, fail-soft
@@ -109,7 +111,9 @@ project after verification.
   `openWorldHint: false`) and an `outputSchema` to every tool.
 
 Exit: the hosted server answers using the app's own code, and nothing
-duplicates it.
+duplicates it. One deliberate exception: `engine/simulate.js` stays as the
+verification engine because it models RAID risks, which the app's forecast
+engine does not; a golden test pins how the two engines differ (A3).
 
 ### Phase B: stateless compute on the hosted server (contract 1.4.0)
 
@@ -163,9 +167,20 @@ compute, and a per-org rate limit returned as `-32500` with
 
 Prerequisite: an explicit, user-initiated link (see §6.4). In the app, a
 project owner chooses **Share with Waffle** and picks the Slack channel or
-channels. Nothing is shared by default. Waffle may *suggest* a link: when a
-channel's verified project has the same name as an unshared app project,
-Waffle offers a one-click request that the app owner approves. Unlinking
+channels. Nothing is shared by default. Waffle may *suggest* a link: it
+sends the name of the project the channel already verified (a name Waffle
+already knows) as a link request. The server never tells Waffle whether an
+app project of that name exists; the owner sees the request in the app,
+where the match is made, and approves or declines it.
+
+Channel authorization: an organization's API key belongs to its Waffle
+install, which serves many channels, so the server cannot tell channels
+apart from the key alone. Every read, write and event call names its
+`slack_channel_id`, and the server checks the link for that channel; an
+administrator can also mint a key bound to a list of channels, which the
+server enforces. Webhook deliveries and resource updates go only to
+channels the project is shared with at the moment of the event, so
+unsharing stops them at once. Unlinking
 revokes access at once. The `ConnectWaffle` page and `waffle-connect-token`
 edge function already establish org trust; extend them with a
 `project_links` table (project, channel, linked_by, linked_at, revoked_at),
@@ -197,8 +212,13 @@ reported, as `calibration_history` does today.
 ### Phase D: approval-gated writes (contract 1.6.0)
 
 These match PRD Phase 2 (`actuals-capture`). Every write carries an
-`idempotency_key`, a `requested_by` (Slack user), and a server-side audit row.
-Waffle's pack policy requires a human approval click for each one.
+`idempotency_key`, a `requested_by` and an `approved_by` (Slack users), and a
+server-side audit row. Waffle's pack policy requires a human approval click
+for each one. Because a write-scoped key alone cannot prove that a person
+approved, the server never applies a write itself: it queues the change,
+and the project's owner applies it in PocketPMO (one click per change, or
+automatically for a project whose owner turned that on). Keys can be minted
+without the `write` scope.
 
 - `record_progress`: EVM milestone progress or actual cost entries.
 - `update_risk`: status, probability or impact (`applyRiskStatusUpdate`).
@@ -291,9 +311,13 @@ remove its local calculators. The reasons:
 - **Migration:**
   1. Release 1.x with a deprecation notice in tool results and on stderr.
   2. Release 2.0 with the same tool names, each mapped to its hosted
-     equivalent.
-  3. Without a key, 2.0 lists the tools and returns `NOT_ENTITLED` with
-     the upgrade URL, rather than failing silently.
+     equivalent (1.0 already maps every calculation: `monte_carlo` to
+     `simulate_schedule`, `calibration_history` to `compute_calibration`,
+     `portfolio_rollup` to per-project `compute_pert`/`compute_evm`).
+     `list_projects` and `get_project` stay: they only read export files.
+  3. Without a key, 2.0 lists the tools and returns `UNAUTHORIZED` (no
+     credential) with a pointer to the upgrade page; a key whose
+     organization lacks a paid plan gets `NOT_ENTITLED`.
 - **Contract:** `contract/` stays in this repo as the source of truth
   for both sides. Only `lib/calculators.js`, `lib/calibration.js` and
   `lib/portfolio.js` go.

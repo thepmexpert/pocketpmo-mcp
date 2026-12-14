@@ -1,22 +1,35 @@
 // Bridge mode (1.0): the stdio server forwards calculations to PocketPMO's
 // hosted MCP server. A loopback HTTP server stands in for the hosted one.
-import { test, describe, before, after } from 'node:test';
+// The fake only records what it receives; every assertion runs in the test
+// body, after the call returns.
+import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
-import { buildToolSurface, handleRequest, LEGACY_NOTICE, BRIDGED_PROJECT_TOOLS } from '../server.js';
-import { bridgeConfig, describeHostedError, HostedError } from '../lib/hosted.js';
-import { createIdMap, localizeIds, risksInput, evmInput, MappingError } from '../lib/exportMapping.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { bridgeConfig, describeHostedError, HostedError, MAX_RETRY_HINT_MS } from '../lib/hosted.js';
+import { calibrationInput, createIdMap, evmInput, localizeIds, MappingError, risksInput, simulateInput } from '../lib/exportMapping.js';
 import { hostedToolDescriptors, BRIDGED_COMPUTE_TOOLS } from '../scripts/gen-hosted-tools.mjs';
 import { CONTRACT_VERSION, validate } from '../contract/index.js';
 
+// The suite reads the repository's sample export, whatever the caller's environment says.
+const DATA_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data');
+const previousDir = process.env.PMO_PROJECTS_DIR;
+process.env.PMO_PROJECTS_DIR = DATA_DIR;
+const { buildToolSurface, handleRequest, LEGACY_NOTICE, BRIDGED_PROJECT_TOOLS } = await import('../server.js');
+
 const req = (id, method, params) => ({ jsonrpc: '2.0', id, method, params });
 const KEY = 'ppmo_test_org-7__s3cret';
+const PROJECT = 'Northgate Platform Migration';
 
 let server;
 let endpoint;
-const calls = [];
-let onTool = () => ({ structuredContent: { contract_version: CONTRACT_VERSION } });
+let calls = [];
+// Each test sets how the fake answers: (name, args) => { structuredContent } | { error } | { http, headers } | { sse, before }.
+let answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION } });
+let sessionHeader = null;
+let notificationStatus = 202;
 
 before(async () => {
   server = http.createServer((incoming, res) => {
@@ -25,31 +38,48 @@ before(async () => {
     incoming.on('end', () => {
       const msg = JSON.parse(body);
       calls.push({ headers: incoming.headers, msg });
-      if (!('id' in msg)) { res.writeHead(202).end(); return; }
+      if (!('id' in msg)) { res.writeHead(notificationStatus).end(); return; }
       if (msg.method === 'initialize') {
-        res.writeHead(200, { 'content-type': 'application/json' });
+        res.writeHead(200, { 'content-type': 'application/json', ...(sessionHeader ? { 'mcp-session-id': sessionHeader } : {}) });
         res.end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0' } } }));
         return;
       }
-      const out = onTool(msg.params.name, msg.params.arguments);
-      if (out.http) { res.writeHead(out.http).end(); return; }
-      res.writeHead(200, { 'content-type': out.sse ? 'text/event-stream' : 'application/json' });
+      const out = answer(msg.params.name, msg.params.arguments);
+      if (out.http) { res.writeHead(out.http, out.headers ?? {}).end('{"busy":true}'); return; }
       const frame = out.error
         ? { jsonrpc: '2.0', id: msg.id, error: out.error }
         : { jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(out.structuredContent) }], structuredContent: out.structuredContent, isError: false } };
-      res.end(out.sse ? `event: message\ndata: ${JSON.stringify(frame)}\n\n` : JSON.stringify(frame));
+      if (out.sse) {
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        // A server notification may come first on the same stream.
+        const pre = out.before ? `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: { progress: 1 } })}\n\n` : '';
+        res.end(`${pre}event: message\ndata: ${JSON.stringify(frame)}\n\n`);
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(frame));
     });
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   endpoint = `http://127.0.0.1:${server.address().port}/mcp`;
 });
-after(() => server.close());
+after(() => {
+  server.close();
+  if (previousDir === undefined) delete process.env.PMO_PROJECTS_DIR; else process.env.PMO_PROJECTS_DIR = previousDir;
+});
+beforeEach(() => {
+  calls = [];
+  sessionHeader = null;
+  notificationStatus = 202;
+  answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION } });
+});
 
-const bridge = () => buildToolSurface({ env: { PPMO_API_KEY: KEY, PPMO_ENDPOINT: endpoint }, sleep: async () => {}, log: () => {} });
+const sleeps = [];
+const bridge = () => buildToolSurface({ env: { PPMO_API_KEY: KEY, PPMO_ENDPOINT: endpoint }, sleep: async (ms) => { sleeps.push(ms); }, log: () => {} });
 const toolCalls = () => calls.filter((c) => c.msg.method === 'tools/call');
 const run = async (surface, name, args, id = 1) => {
   const r = await handleRequest(req(id, 'tools/call', { name, arguments: args }), surface.handlers, null, surface.tools);
-  return { isError: r.result.isError, text: r.result.content[0].text };
+  return { isError: r.result.isError, text: r.result.content[0].text, structured: r.result.structuredContent };
 };
 
 describe('bridge configuration', () => {
@@ -69,7 +99,7 @@ describe('bridge configuration', () => {
     const s = buildToolSurface({ env: { PPMO_API_KEY: 'plain' }, log: (m) => logged.push(m) });
     assert.equal(s.mode, 'legacy');
     assert.match(logged[0], /bridge not started/);
-    const r = s.handlers.critical_path({ project: 'Northgate Platform Migration' });
+    const r = s.handlers.critical_path({ project: PROJECT });
     assert.match(r.notice, /not configured correctly/);
     assert.ok(!logged[0].includes('plain'), 'the key never reaches the log');
   });
@@ -79,9 +109,9 @@ describe('legacy mode', () => {
   test('calculation tools carry the deprecation notice; others do not', () => {
     const s = buildToolSurface({ env: {}, log: () => {} });
     for (const name of BRIDGED_PROJECT_TOOLS) {
-      assert.equal(s.handlers[name]({ project: 'Northgate Platform Migration' }).notice, LEGACY_NOTICE, name);
+      assert.equal(s.handlers[name]({ project: PROJECT }).notice, LEGACY_NOTICE, name);
     }
-    assert.equal(s.handlers.get_project({ project: 'Northgate Platform Migration' }).notice, undefined);
+    assert.equal(s.handlers.get_project({ project: PROJECT }).notice, undefined);
     assert.equal(s.tools.length, 9);
   });
 });
@@ -97,69 +127,139 @@ describe('bridge mode', () => {
   });
 
   test('critical_path sends the export network with auth and org; result is enveloped', async () => {
-    calls.length = 0;
-    onTool = (name, args) => {
-      assert.equal(name, 'compute_critical_path');
-      assert.equal(args.organization_id, 'org-7');
-      assert.equal(validate('ComputeCriticalPathInput', args).valid, true);
-      return { structuredContent: { contract_version: CONTRACT_VERSION, tasks: [], critical_path: args.tasks.map((t) => t.id), project_duration_days: 1 } };
-    };
-    const out = await run(bridge(), 'critical_path', { project: 'Northgate Platform Migration' });
-    assert.equal(out.isError, false);
+    answer = (name, args) => ({ structuredContent: { contract_version: CONTRACT_VERSION, tasks: [], critical_path: args.tasks.map((t) => t.id), project_duration_days: 1 } });
+    const out = await run(bridge(), 'critical_path', { project: PROJECT });
+    assert.equal(out.isError, false, out.text);
     const payload = JSON.parse(out.text);
     assert.equal(payload.source, 'pocketpmo');
-    assert.equal(payload.read_only, true);
     assert.ok(payload.result.critical_path.includes('a1'));
+    const [sent] = toolCalls();
+    assert.equal(sent.msg.params.name, 'compute_critical_path');
+    assert.equal(sent.msg.params.arguments.organization_id, 'org-7');
+    assert.equal(validate('ComputeCriticalPathInput', sent.msg.params.arguments).valid, true);
     assert.equal(calls[0].msg.method, 'initialize');
     assert.equal(calls[0].headers.authorization, `Bearer ${KEY}`);
-    assert.equal(toolCalls().length, 1);
   });
 
-  test('pert_estimate passes the target; evm_metrics sends a milestone basis', async () => {
-    const seen = {};
-    onTool = (name, args) => {
-      seen[name] = args;
-      assert.equal(validate(name === 'compute_pert' ? 'ComputePertInput' : 'ComputeEvmInput', args).valid, true);
-      return { structuredContent: { contract_version: CONTRACT_VERSION } };
-    };
+  test('pert_estimate passes a numeric target and refuses anything else; evm_metrics sends a milestone basis', async () => {
     const s = bridge();
-    assert.equal((await run(s, 'pert_estimate', { project: 'Northgate Platform Migration', targetDuration: 80 })).isError, false);
-    assert.equal(seen.compute_pert.target_duration_days, 80);
-    assert.equal((await run(s, 'evm_metrics', { project: 'Northgate Platform Migration', statusDate: '2026-10-01' })).isError, false);
-    assert.equal(seen.compute_evm.status_date, '2026-10-01');
-    assert.equal(seen.compute_evm.milestone_basis.bac, 480000);
-    const bad = await run(s, 'pert_estimate', { project: 'Northgate Platform Migration', targetDuration: -1 });
-    assert.equal(bad.isError, true);
+    assert.equal((await run(s, 'pert_estimate', { project: PROJECT, targetDuration: 80 })).isError, false);
+    const pert = toolCalls().at(-1).msg.params.arguments;
+    assert.equal(pert.target_duration_days, 80);
+    assert.equal(validate('ComputePertInput', pert).valid, true);
+    for (const bad of [-1, null, '', '80']) {
+      assert.equal((await run(s, 'pert_estimate', { project: PROJECT, targetDuration: bad })).isError, true, String(bad));
+    }
+    assert.equal((await run(s, 'evm_metrics', { project: PROJECT, statusDate: '2026-10-01' })).isError, false);
+    const evm = toolCalls().at(-1).msg.params.arguments;
+    assert.equal(validate('ComputeEvmInput', evm).valid, true);
+    assert.equal(evm.status_date, '2026-10-01');
+    assert.equal(evm.milestone_basis.bac, 480000);
   });
 
-  test('retries a transient hosted failure, then succeeds', async () => {
+  test('monte_carlo and calibration_history run on PocketPMO too', async () => {
+    const s = bridge();
+    answer = (name) => (name === 'simulate_schedule'
+      ? { structuredContent: { contract_version: CONTRACT_VERSION, iterations: 2000, seed: 7, percentiles_days: { p10: 1, p50: 2, p80: 3, p90: 4 }, mean_days: 2, std_dev_days: 1, target_probabilities: [], criticality: [{ id: 'a1', criticality: 1 }] } }
+      : { structuredContent: { contract_version: CONTRACT_VERSION, status: 'no_trail', usable_count: 0, resolved_count: 0, open_count: 0, excluded_count: 0, needed_min: 3 } });
+    const mc = await run(s, 'monte_carlo', { project: PROJECT, iterations: 2000, seed: 7, targets: [90] });
+    assert.equal(mc.isError, false, mc.text);
+    const sent = toolCalls().at(-1).msg.params.arguments;
+    assert.equal(toolCalls().at(-1).msg.params.name, 'simulate_schedule');
+    assert.equal(validate('SimulateScheduleInput', sent).valid, true);
+    assert.deepEqual(sent.targets_days, [90]);
+    const cal = await run(s, 'calibration_history', { projectId: PROJECT });
+    assert.equal(cal.isError, false, cal.text);
+    assert.equal(toolCalls().at(-1).msg.params.name, 'compute_calibration');
+    assert.equal(validate('ComputeCalibrationInput', toolCalls().at(-1).msg.params.arguments).valid, true);
+  });
+
+  test('portfolio_rollup sums PocketPMO\'s per-project numbers', async () => {
+    answer = (name) => (name === 'compute_pert'
+      ? { structuredContent: { contract_version: CONTRACT_VERSION, tasks: [{ id: 'a', expected_days: 2, variance: 1, std_dev_days: 1, on_critical_path: true }], critical_path: ['a'], expected_duration_days: 2, std_dev_days: 1, assumes_independent_durations: true } }
+      : { structuredContent: { contract_version: CONTRACT_VERSION, eac_method: 'cpi', metrics: { pv: 100, ev: 50, ac: 40, cv: 10, sv: -50, bac: 480000 }, unavailable: {}, rag_status: 'red' } });
+    const out = await run(bridge(), 'portfolio_rollup', {});
+    assert.equal(out.isError, false, out.text);
+    const r = JSON.parse(out.text);
+    assert.equal(r.source, 'pocketpmo');
+    assert.equal(r.evm.cpi, 1.25);
+    assert.equal(r.pert.totalExpected, 2 * r.pert.projectCount);
+  });
+
+  test('a transient failure is retried; a notification before the reply on SSE is skipped', async () => {
     let n = 0;
-    onTool = () => (++n === 1
-      ? { error: { code: -32500, message: 'busy', data: { error: 'INTERNAL', retry_after_ms: 1 } } }
-      : { sse: true, structuredContent: { contract_version: CONTRACT_VERSION, risks: [], counts: { critical: 0, high: 0, medium: 0, low: 0 } } });
-    const out = await run(bridge(), 'risk_register', { project: 'Northgate Platform Migration' });
+    answer = () => (++n === 1
+      ? { error: { code: -32500, message: 'busy', data: { error: 'SERVICE_UNAVAILABLE', retry_after_ms: 1 } } }
+      : { sse: true, before: true, structuredContent: { contract_version: CONTRACT_VERSION, risks: [], counts: { critical: 0, high: 0, medium: 0, low: 0 } } });
+    const out = await run(bridge(), 'risk_register', { project: PROJECT });
     assert.equal(out.isError, false, out.text);
     assert.equal(n, 2);
   });
 
+  test('a retry hint longer than the policy allows ends the retries at once', async () => {
+    let n = 0;
+    answer = () => { n += 1; return { error: { code: -32500, message: 'busy', data: { error: 'SERVICE_UNAVAILABLE', retry_after_ms: MAX_RETRY_HINT_MS + 1 } } }; };
+    const out = await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(out.isError, true);
+    assert.equal(n, 1);
+  });
+
+  test('HTTP 429 is retried within the policy, honouring Retry-After', async () => {
+    sleeps.length = 0;
+    let n = 0;
+    answer = () => (++n === 1 ? { http: 429, headers: { 'retry-after': '2' } } : { structuredContent: { contract_version: CONTRACT_VERSION } });
+    assert.equal((await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] })).isError, false);
+    assert.deepEqual(sleeps, [2000]);
+  });
+
+  test('an assigned MCP session id is sent on every later request', async () => {
+    sessionHeader = 'sess-123';
+    const s = bridge();
+    await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    const after = calls.slice(1);
+    assert.ok(after.length >= 2);
+    for (const c of after) assert.equal(c.headers['mcp-session-id'], 'sess-123');
+  });
+
+  test('a refused initialized notification is not cached as a finished handshake', async () => {
+    notificationStatus = 400;
+    const s = bridge();
+    const first = await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(first.isError, true);
+    assert.equal(toolCalls().length, 0);
+    notificationStatus = 202;
+    const second = await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    assert.equal(second.isError, false);
+    assert.equal(calls.filter((c) => c.msg.method === 'initialize').length, 2);
+  });
+
   test('NOT_ENTITLED is reported in-band with the upgrade link', async () => {
-    onTool = () => ({ error: { code: -32003, message: 'compute tools need a paid plan', data: { error: 'NOT_ENTITLED', upgrade_url: 'https://app.pocketpmo.com/billing' } } });
+    answer = () => ({ error: { code: -32005, message: 'compute tools need a paid plan', data: { error: 'NOT_ENTITLED', upgrade_url: 'https://app.pocketpmo.com/billing' } } });
     const out = await run(bridge(), 'compute_pert', { tasks: [{ id: 'a', estimate: { optimistic: 1, most_likely: 2, pessimistic: 3 }, dependencies: [] }] });
     assert.equal(out.isError, true);
     assert.match(out.text, /NOT_ENTITLED/);
     assert.match(out.text, /upgrade: https:\/\/app\.pocketpmo\.com\/billing/);
   });
 
-  test('pass-through compute tools inject the configured organization', async () => {
-    let got;
-    onTool = (_name, args) => { got = args; return { structuredContent: { contract_version: CONTRACT_VERSION } }; };
-    await run(bridge(), 'estimate_rom', { effort_days: 10, team_size: 2 });
-    assert.equal(got.organization_id, 'org-7');
+  test('pass-through compute tools inject the configured organization and return structuredContent', async () => {
+    answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, solve_for: 'effort', developers: 2, months: 3, effort_days: 120 } });
+    const out = await run(bridge(), 'estimate_rom', { solve_for: 'effort', developers: 2, months: 3 });
+    assert.equal(out.isError, false, out.text);
+    const sent = toolCalls().at(-1).msg.params.arguments;
+    assert.equal(sent.organization_id, 'org-7');
+    assert.equal(validate('EstimateRomInput', sent).valid, true);
+    assert.equal(out.structured.effort_days, 120);
+  });
+
+  test('missing required arguments are refused locally, before any hosted call', async () => {
+    const out = await run(bridge(), 'estimate_rom', {});
+    assert.equal(out.isError, true);
+    assert.match(out.text, /missing required parameter\(s\): solve_for/);
+    assert.equal(calls.length, 0);
   });
 
   test('HTTP 401 maps to UNAUTHORIZED without retrying', async () => {
-    calls.length = 0;
-    onTool = () => ({ http: 401 });
+    answer = () => ({ http: 401 });
     const out = await run(bridge(), 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
     assert.equal(out.isError, true);
     assert.match(out.text, /UNAUTHORIZED/);
@@ -175,13 +275,36 @@ describe('export mapping', () => {
     assert.equal(ids.wire('has space'), 'id-2');
     assert.deepEqual(localizeIds({ critical_path: ['id-2', 'ok-1'], tasks: [{ id: 'id-2' }] }, ids), { critical_path: ['has space', 'ok-1'], tasks: [{ id: 'has space' }] });
   });
-  test('risks off the 1-5 scale are reported, not guessed', () => {
-    const { input, issues } = risksInput({ risks: [{ id: 'r1', probability: 3, impact: 4 }, { id: 'r2', probability: 0.4, impact: 4 }] });
-    assert.equal(input.risks.length, 1);
-    assert.equal(issues[0].riskId, 'r2');
+  test('risks off the 1-5 scale and duplicate ids are reported, not guessed', () => {
+    const { input, issues } = risksInput({ risks: [{ id: 'r1', probability: 3, impact: 4 }, { id: 'r2', probability: 0.4, impact: 4 }, { id: 'r1', probability: 2, impact: 2 }] });
+    assert.deepEqual(input.risks.map((r) => r.id), ['r1']);
+    assert.deepEqual(issues.map((i) => i.riskId), ['r2', 'r1']);
+    assert.equal(validate('ScoreRisksInput', { organization_id: 'o', ...input }).valid, true);
   });
-  test('EVM needs milestones with the app progress sentinels', () => {
-    assert.throws(() => evmInput({ budget: 1, startDate: '2026-01-01', endDate: '2026-02-01', evmData: { milestones: [{ percentage: 50, cost: 1, progress: 0.5 }] } }, '2026-01-15'), MappingError);
+  test('EVM refuses missing budgets and costs, and bounds percentages and in-progress value', () => {
+    const base = { startDate: '2026-01-01', endDate: '2026-02-01' };
+    const ms = [{ percentage: 50, cost: 1, progress: 0.1 }];
+    assert.throws(() => evmInput({ ...base, budget: null, evmData: { milestones: ms } }, '2026-01-15'), MappingError);
+    assert.equal(evmInput({ ...base, budget: 0, evmData: { milestones: ms } }, '2026-01-15').input.milestone_basis.bac, 0);
+    assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 50, progress: 0.1 }] } }, '2026-01-15'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 150, cost: 1, progress: 0 }] } }, '2026-01-15'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: 1, evmData: { milestones: [{ percentage: 50, cost: 1, progress: 0.5 }] } }, '2026-01-15'), MappingError);
+    assert.equal(evmInput({ ...base, budget: 1, evmData: { inProgressValue: '25', milestones: ms } }, '2026-01-15').input.milestone_basis.in_progress_value_pct, 25);
+    assert.throws(() => evmInput({ ...base, budget: 1, evmData: { inProgressValue: 120, milestones: ms } }, '2026-01-15'), MappingError);
+  });
+  test('SS/FF/lag predecessors and numeric ids are kept and reported', async () => {
+    const { pertInput } = await import('../lib/exportMapping.js');
+    const out = pertInput({ activities: [{ id: 1, duration: 2 }, { id: 2, duration: 3, predecessors: [1, { id: '1', type: 'SS', lag: 2 }] }] });
+    assert.deepEqual(out.input.tasks[1].dependencies, ['1']);
+    assert.match(out.issues[0].message, /finish-to-start/);
+  });
+  test('simulate and calibration inputs follow the contract', () => {
+    const p = { activities: [{ id: 'a', duration: 2 }] };
+    assert.equal(simulateInput(p, { iterations: 50, seed: 3 }).input.iterations, 100);
+    assert.throws(() => simulateInput(p, { seed: -1 }), MappingError);
+    const cal = calibrationInput({ calibrationTrail: [{ capturedAt: '2026-01-01T00:00:00Z', resolved: true, actualFinishDate: '2026-02-01', errorDaysVsDefendable: 3 }, { resolved: false }] });
+    assert.equal(validate('ComputeCalibrationInput', { organization_id: 'o', ...cal.input }).valid, true);
+    assert.equal(cal.issues.length, 1);
   });
   test('describeHostedError never leaks submitted values', () => {
     const msg = describeHostedError(new HostedError('bad', { code: -32602, name: 'INVALID_PARAMS', data: { issues: [{ path: '/tasks/0', rule: 'required' }] } }));

@@ -144,7 +144,7 @@ describe('schema document', () => {
 });
 
 describe('MCP tool descriptors', () => {
-  test('the thirty-six contract tools, in order, matching the ToolName enum', () => {
+  test('the thirty-eight contract tools, in order, matching the ToolName enum', () => {
     assert.deepEqual(TOOL_NAMES, SCHEMA.$defs.ToolName.enum);
     assert.deepEqual(TOOL_NAMES, [
       'get_capabilities',
@@ -163,6 +163,8 @@ describe('MCP tool descriptors', () => {
       'preview_whatif',
       'validate_plan',
       'scale_template_wbs',
+      'simulate_schedule',
+      'compute_calibration',
       'get_project_snapshot',
       'get_evm_status',
       'get_risk_register',
@@ -240,6 +242,8 @@ describe('MCP tool descriptors', () => {
       preview_whatif: ['PreviewWhatIfInput', 'PreviewWhatIfResult'],
       validate_plan: ['ValidatePlanInput', 'ValidatePlanResult'],
       scale_template_wbs: ['ScaleTemplateWbsInput', 'ScaleTemplateWbsResult'],
+      simulate_schedule: ['SimulateScheduleInput', 'SimulateScheduleResult'],
+      compute_calibration: ['ComputeCalibrationInput', 'ComputeCalibrationResult'],
       get_project_snapshot: ['ProjectReadInput', 'GetProjectSnapshotResult'],
       get_evm_status: ['ProjectReadInput', 'GetEvmStatusResult'],
       get_risk_register: ['GetRiskRegisterInput', 'GetRiskRegisterResult'],

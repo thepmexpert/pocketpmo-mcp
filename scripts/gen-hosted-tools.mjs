@@ -10,6 +10,7 @@
 //
 //   node scripts/gen-hosted-tools.mjs
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { COMPUTE_TOOLS, CONTRACT_VERSION, TOOLS } from '../contract/index.js';
 
 export const BRIDGED_COMPUTE_TOOLS = COMPUTE_TOOLS.filter((name) => name !== 'preview_whatif');
@@ -29,7 +30,7 @@ export function hostedToolDescriptors() {
   });
 }
 
-if (import.meta.url === new URL(process.argv[1], 'file:').href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = new URL('../lib/hosted-tools.json', import.meta.url);
   fs.writeFileSync(out, `${JSON.stringify({ contract_version: CONTRACT_VERSION, tools: hostedToolDescriptors() }, null, 2)}\n`);
   console.log(`wrote lib/hosted-tools.json (${BRIDGED_COMPUTE_TOOLS.length} tools, contract ${CONTRACT_VERSION})`);

@@ -1,0 +1,24 @@
+{
+  "type": "Capabilities",
+  "expect": [
+    {
+      "path": "/tools/1",
+      "rule": "enum"
+    }
+  ],
+  "value": {
+    "contract_version": "1.7.0",
+    "organization_id": "org_acme",
+    "verification_entitled": true,
+    "plan_tier": "team",
+    "verifications_remaining": 10,
+    "supported_country_codes": [
+      "US"
+    ],
+    "tools": [
+      "get_capabilities",
+      "compute_pert"
+    ],
+    "web_app_base_url": "https://pocketpmo.com"
+  }
+}

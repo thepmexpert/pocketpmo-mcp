@@ -16,7 +16,7 @@ Waffle is the staff.
 
 ```bash
 git clone https://github.com/thepmexpert/pocketpmo-mcp && cd pocketpmo-mcp   # no dependencies
-npm test                                     # 501 tests (needs Node ≥ 20.11 — see below)
+npm test                                     # needs Node ≥ 20.11 — see below
 node demo/demo.mjs                           # end-to-end demo transcript
 ```
 
@@ -87,21 +87,36 @@ In bridge mode:
   the export file locally and send its data to the hosted `compute_pert`,
   `compute_critical_path`, `compute_evm` and `score_risks`. The response is
   `{project, source: "pocketpmo", result, issues, read_only}`; `result` is the
-  contract 1.4.0 result. Export ids that do not fit the contract's id pattern
-  are aliased on the wire and translated back. Risks without integer 1–5
-  probability and impact are left out and listed in `issues`.
-- The hosted compute tools are listed as well: `compute_pert`,
-  `compute_critical_path`, `compute_evm`, `score_risks`, `estimate_rom`,
-  `chance_of_date` and `explain_forecast` (`organization_id` defaults to the
-  configured one). `preview_whatif` is not bridged: it needs a verification
-  run stored through the hosted verify flow.
-- `monte_carlo`, `portfolio_rollup` and `calibration_history` stay local.
+  contract result. `monte_carlo` maps to `simulate_schedule`,
+  `calibration_history` for one project to `compute_calibration`, and
+  `portfolio_rollup` sums PocketPMO's per-project `compute_pert` and
+  `compute_evm` results (only the sums and the CPI/SPI of the sums are
+  taken locally). Export ids that do not fit the contract's id pattern are
+  aliased on the wire and translated back. Data the hosted tools would
+  misread is refused or reported, never guessed: risks without integer 1–5
+  probability and impact and duplicate risk ids are left out and listed in
+  `issues`; SS/FF/lag predecessors are sent as finish-to-start and listed;
+  a missing budget or milestone cost, or a percentage outside 0–100, is an
+  error.
+- The hosted compute tools are listed as well (see the "stdio bridge" column
+  of the table in `contract/README.md`), with `structuredContent` and
+  `organization_id` defaulting to the configured one. `preview_whatif` is not
+  bridged: it needs a verification run stored through the hosted verify flow.
+  Project reads, writes and events are not bridged either: they are scoped
+  to Slack channels an app owner shared a project with.
+- Only file discovery stays local: `list_projects`, `get_project` and
+  `calibration_history` without a `projectId`.
 - Hosted errors (not entitled, invalid input, rate limits) come back in-band
-  with the upgrade link where there is one; transient failures are retried
-  three times. A key or endpoint that is set but unusable is reported on
-  stderr and in each calculation result, never ignored silently.
+  with the upgrade link where there is one. Timeouts, dropped connections,
+  `-32004`/`-32500` and HTTP 429 are retried three times (500/1500/3500 ms,
+  or the server's `retry_after_ms`/`Retry-After` when it is within 3.5 s; a
+  longer hint ends the retries). The 15 s deadline covers reading the reply,
+  SSE replies are read to the matching response, and an `Mcp-Session-Id`
+  from the server is sent on later requests. A key or endpoint that is set
+  but unusable is reported on stderr at startup and in each calculation
+  result; failures of individual hosted calls are reported in-band only.
 
-Without a key, the four calculation tools add a `notice` field saying the
+Without a key, the calculation tools add a `notice` field saying the
 local calculators are deprecated. **2.0** removes them; the server then
 needs a key for calculations. `lib/hosted-tools.json` is generated from the
 contract with `node scripts/gen-hosted-tools.mjs` (a test fails on drift).
@@ -256,7 +271,7 @@ data/               sample project fixture
 demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
 server.json         official MCP Registry metadata (published with mcp-publisher)
-test/               501 tests (node:test, zero deps; run on Node ≥ 20.11)
+test/               node:test suites (zero deps; run on Node ≥ 20.11)
 ```
 
 ## Roadmap

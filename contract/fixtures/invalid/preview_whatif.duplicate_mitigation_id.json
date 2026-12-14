@@ -13,7 +13,7 @@
       "slack_channel_id": "C0123ABCD",
       "slack_thread_ts": "1700000000.000100"
     },
-    "baseline_verification_id": "ver_123",
+    "baseline_verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90",
     "mitigations": [
       {
         "id": "m-1",

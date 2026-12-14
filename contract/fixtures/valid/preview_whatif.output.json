@@ -2,7 +2,7 @@
   "type": "PreviewWhatIfResult",
   "value": {
     "contract_version": "1.4.0",
-    "baseline_verification_id": "ver_123",
+    "baseline_verification_id": "4f1c2a9e-7b3d-4c11-9a8e-2d5f6b7c8d90",
     "method": "pert_expected_cpm",
     "baseline": {
       "expected_duration_days": 20.5,

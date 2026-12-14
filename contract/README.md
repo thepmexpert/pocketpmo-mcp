@@ -40,6 +40,8 @@ Zero dependencies. Node ≥ 18 to use, Node ≥ 20.11 to run the tests.
 | `preview_whatif` | compute | `PreviewWhatIfInput` | `PreviewWhatIfResult` | read | no | — |
 | `validate_plan` | compute | `ValidatePlanInput` | `ValidatePlanResult` | read | no | bridged |
 | `scale_template_wbs` | compute | `ScaleTemplateWbsInput` | `ScaleTemplateWbsResult` | read | no | bridged |
+| `simulate_schedule` | compute | `SimulateScheduleInput` | `SimulateScheduleResult` | read | no | bridged |
+| `compute_calibration` | compute | `ComputeCalibrationInput` | `ComputeCalibrationResult` | read | no | bridged |
 | `get_project_snapshot` | project_read | `ProjectReadInput` | `GetProjectSnapshotResult` | read | no | — |
 | `get_evm_status` | project_read | `ProjectReadInput` | `GetEvmStatusResult` | read | no | — |
 | `get_risk_register` | project_read | `GetRiskRegisterInput` | `GetRiskRegisterResult` | read | no | — |
@@ -83,8 +85,12 @@ closed, so adding a field to those is a breaking change.
 
 Routing: `verify_project` carries `organization_id`, `project_id`,
 `slack_channel_id` and `slack_thread_ts` at the top level of the bundle;
-`reverify_with_mitigations` and `get_verification` take them as a nested
-`context` (`RequestContext`); `get_capabilities` takes only `organization_id`.
+`reverify_with_mitigations`, `get_verification` and `preview_whatif` take them
+as a nested `context` (`RequestContext`); the 1.6.0 writes take a nested
+`context` (`WriteContext`, which adds `requested_by` and `approved_by`);
+`get_capabilities` and the compute tools take `organization_id` at the top
+level; project reads and events take `organization_id` and
+`slack_channel_id` (plus `project_id` for one project).
 
 `get_verification` returns the full stored record as a `StoredVerification`:
 a `VerificationResult` plus a required, server-set `run_kind` (`"verify"` or
@@ -105,7 +111,7 @@ fields of that code's `*ErrorData` type.
 | -32002 | `CALENDAR_NOT_FOUND` | no | `fix_calendar` | `supported_country_codes` |
 | -32003 | `INVALID_NETWORK_DAG` | no | `fix_dependencies` | `cycle` (closed path) |
 | -32004 | `ENGINE_TIMEOUT` | yes | `verify_once_connected` | `timeout_ms` |
-| -32005 | `NOT_ENTITLED` *(1.1.0)* | no | `upgrade` | `reason: "not_entitled"`, `upgrade_url?` |
+| -32005 | `NOT_ENTITLED` *(1.1.0; any paid feature since 1.4.0)* | no | `upgrade` | `reason: "not_entitled"`, `upgrade_url?` |
 | -32006 | `UNAUTHORIZED` *(1.1.0)* | no | `reconnect` | — |
 | -32007 | `VERIFICATION_NOT_FOUND` *(1.1.0)* | no | `none` | `verification_id` |
 | -32008 | `WBS_CONFLICT` *(1.6.0)* | no | `refresh` | `conflicts[]` (`wbs_code`, `reason`) |
@@ -204,12 +210,14 @@ errors: `-32008 WBS_CONFLICT`, `-32011 CHANGE_NOT_FOUND`.
 
 ## Changes in 1.4.0 (additive minor release)
 
-1. **Compute tools:** eight stateless calculations on submitted data
-   (`compute_pert`, `compute_critical_path`, `compute_evm`, `score_risks`,
-   `estimate_rom`, `chance_of_date`, `explain_forecast`, `preview_whatif`).
-   They run PocketPMO's own calculators, store nothing, are for **paid plans
-   only** (`-32005 NOT_ENTITLED` with `upgrade_url` otherwise) and never count
-   against the verification quota. Task lists must have unique ids and
+1. **Compute tools:** calculations on submitted data (`compute_pert`,
+   `compute_critical_path`, `compute_evm`, `score_risks`, `estimate_rom`,
+   `chance_of_date`, `explain_forecast`, `validate_plan`,
+   `scale_template_wbs`, `simulate_schedule`, `compute_calibration`), plus
+   `preview_whatif`, which reads a stored verification instead of taking
+   the plan inline. They run PocketPMO's own calculators, store nothing, are
+   for **paid plans only** (`-32005 NOT_ENTITLED` with `upgrade_url`
+   otherwise) and never count against the verification quota. Task lists must have unique ids and
    dependencies that name tasks in the same list (`unique_id`,
    `unknown_reference`); a dependency cycle is `-32003 INVALID_NETWORK_DAG`.
    `preview_whatif` takes a `RequestContext` like `reverify_with_mitigations`,
@@ -291,6 +299,14 @@ Agreed with David in the Phase 1 plan review (2026-12-05):
 - a mitigation needs a target and an effect (`defer_work_package` needs `work_package_id`; `add_work_package` needs `added_work_package`); for all kinds, `estimate_shift` needs `work_package_id`, risk deltas need `raid_item_id`, and `cost_delta` requires `currency`
 - `TradeOffOption` requires `p50 ≤ p80 ≤ p90` and `currency` whenever `cost_delta` is present
 - `StoredVerification` with `run_kind: "verify"` forbids all `ReverifyResult`-only fields (`baseline_verification_id`, delta fields, `mitigations_applied`, `tradeoff_options`, `target_date_probability_delta`, `decision_signoff_url`)
+- `Capabilities.tools` lists only the six verification tools (1.3.0
+  clients reject other names there); `upgrade_url` is also required when
+  `tool_groups.compute.entitled` is false
+- compute task lists (`tasks`) have unique ids and dependencies that name
+  tasks in the same list; `chance_pct` is null exactly when `date_passed`;
+  every `ScoreRisksResult` risk has `score = probability × impact` and the
+  level of that score; simulated percentiles keep `p10 ≤ p50 ≤ p80 ≤ p90`;
+  `ComputeCalibrationResult.series` only when `status` is `ready`
 - `Capabilities.upgrade_url` is required when `verification_entitled` is
   false or `verifications_remaining` is 0 (not when it is `null`, unlimited)
 - entitlement error `reason` matches the code (`quota_exhausted` for

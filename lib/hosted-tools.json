@@ -1024,7 +1024,10 @@
               "risks",
               "counts"
             ],
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-semantics": [
+              "each risk: score = probability x impact; level critical >= 16, high >= 10, medium >= 6, else low"
+            ]
           }
         }
       }
@@ -1576,7 +1579,7 @@
                   "integer",
                   "null"
                 ],
-                "minimum": 0,
+                "minimum": 5,
                 "maximum": 100,
                 "description": "Display percentage (floored at 5); null when the date has passed."
               },
@@ -1627,7 +1630,10 @@
               "iterations",
               "resolved_calendar"
             ],
-            "additionalProperties": true
+            "additionalProperties": true,
+            "x-semantics": [
+              "chance_pct is null exactly when date_passed is true"
+            ]
           }
         }
       }
@@ -2408,6 +2414,536 @@
               "scaled_critical_path_days"
             ],
             "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "simulate_schedule",
+      "description": "Seeded Monte Carlo of a task network in working days with PocketPMO's forecast engine: P10/P50/P80/P90 durations, mean and standard deviation, the chance of finishing within each target duration, and each task's criticality (share of runs on the critical path). Takes tasks or a stored verification. Nothing is stored. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/SimulateScheduleInput",
+        "$defs": {
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DistributionType": {
+            "type": "string",
+            "enum": [
+              "pert",
+              "triangular",
+              "beta"
+            ]
+          },
+          "ThreePointEstimate": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "most_likely": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100000,
+                "description": "Working days."
+              },
+              "distribution": {
+                "$ref": "#/$defs/DistributionType",
+                "description": "Defaults to \"pert\"."
+              }
+            },
+            "required": [
+              "optimistic",
+              "most_likely",
+              "pessimistic"
+            ],
+            "additionalProperties": false,
+            "x-semantics": [
+              "optimistic <= most_likely <= pessimistic"
+            ]
+          },
+          "ComputeTask": {
+            "type": "object",
+            "description": "A task with a three-point estimate in working days.",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "estimate": {
+                "$ref": "#/$defs/ThreePointEstimate"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+                },
+                "maxItems": 5000,
+                "uniqueItems": true,
+                "description": "Predecessor task ids (finish-to-start)."
+              }
+            },
+            "required": [
+              "id",
+              "estimate",
+              "dependencies"
+            ],
+            "additionalProperties": false
+          },
+          "SimulateScheduleInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "tasks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ComputeTask"
+                },
+                "minItems": 1,
+                "maxItems": 5000,
+                "x-semantics": [
+                  "ids unique",
+                  "dependencies name tasks in this list"
+                ]
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)",
+                "description": "A stored verification to take the tasks from, instead of sending tasks."
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000,
+                "description": "Defaults to 5000."
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "targets_days": {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "maxItems": 100,
+                "description": "Durations in working days to report the chance of finishing within."
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "x-semantics": [
+              "exactly one of tasks or verification_id",
+              "task ids unique; dependencies refer to tasks in the list"
+            ]
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/SimulateScheduleResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "Seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4294967295,
+            "description": "Unsigned 32-bit RNG seed."
+          },
+          "DurationPercentiles": {
+            "type": "object",
+            "properties": {
+              "p10": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p50": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p80": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p90": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "p10",
+              "p50",
+              "p80",
+              "p90"
+            ],
+            "additionalProperties": true,
+            "description": "Working days.",
+            "x-semantics": [
+              "p10 <= p50 <= p80 <= p90"
+            ]
+          },
+          "TargetProbability": {
+            "type": "object",
+            "properties": {
+              "target_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "probability": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "target_days",
+              "probability"
+            ],
+            "additionalProperties": true
+          },
+          "TaskCriticality": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "criticality": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "description": "Share of runs in which the task was on the critical path."
+              }
+            },
+            "required": [
+              "id",
+              "criticality"
+            ],
+            "additionalProperties": true
+          },
+          "SimulateScheduleResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "seed": {
+                "$ref": "#/$defs/Seed"
+              },
+              "percentiles_days": {
+                "$ref": "#/$defs/DurationPercentiles"
+              },
+              "mean_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "std_dev_days": {
+                "type": "number",
+                "minimum": 0
+              },
+              "target_probabilities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TargetProbability"
+                },
+                "maxItems": 100
+              },
+              "criticality": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TaskCriticality"
+                },
+                "maxItems": 5000,
+                "description": "Highest first."
+              },
+              "verification_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?!\\n)"
+              }
+            },
+            "required": [
+              "contract_version",
+              "iterations",
+              "seed",
+              "percentiles_days",
+              "mean_days",
+              "std_dev_days",
+              "target_probabilities",
+              "criticality"
+            ],
+            "additionalProperties": true
+          }
+        }
+      }
+    },
+    {
+      "name": "compute_calibration",
+      "description": "Score a project's forecast-vs-actual record (its weekly calibration trail): bias, mean signed and absolute error in days and the precision trend for defendable and promised dates. Fewer than 3 resolved entries with a real actual finish date is insufficient_data with no numbers. Paid plans only; not counted against the verification quota. Runs on PocketPMO's hosted service; organization_id defaults to this server's configured organization.",
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCalibrationInput",
+        "$defs": {
+          "CalibrationEntry": {
+            "type": "object",
+            "properties": {
+              "week_id": {
+                "type": "string",
+                "pattern": "^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$(?!\\n)"
+              },
+              "captured_at": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "resolved": {
+                "type": "boolean"
+              },
+              "actual_finish_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "defendable_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "promised_date": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 40
+              },
+              "error_days_vs_defendable": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "error_days_vs_promised": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100000,
+                "maximum": 100000
+              },
+              "chance": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "captured_at",
+              "resolved"
+            ],
+            "additionalProperties": false,
+            "description": "One weekly forecast capture, as the app's calibration trail records it. Dates are scored only when they are real calendar dates."
+          },
+          "ComputeCalibrationInput": {
+            "type": "object",
+            "properties": {
+              "organization_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:\\-]*$(?!\\n)"
+              },
+              "trail": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CalibrationEntry"
+                },
+                "maxItems": 500
+              }
+            },
+            "required": [
+              "trail"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$ref": "#/$defs/ComputeCalibrationResult",
+        "$defs": {
+          "ContractVersion": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$(?!\\n)",
+            "description": "Semver of the contract the sender speaks."
+          },
+          "CalibrationSeries": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "mean_signed_error_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "mean_absolute_error_days": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "bias": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              },
+              "precision_trend": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              }
+            },
+            "required": [
+              "count"
+            ],
+            "additionalProperties": true
+          },
+          "ComputeCalibrationResult": {
+            "type": "object",
+            "properties": {
+              "contract_version": {
+                "$ref": "#/$defs/ContractVersion"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "no_trail",
+                  "insufficient_data",
+                  "ready"
+                ]
+              },
+              "usable_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolved_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "needed_min": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 500
+              },
+              "series": {
+                "type": "object",
+                "properties": {
+                  "defendable": {
+                    "$ref": "#/$defs/CalibrationSeries"
+                  },
+                  "promised": {
+                    "$ref": "#/$defs/CalibrationSeries"
+                  }
+                },
+                "required": [],
+                "additionalProperties": true
+              }
+            },
+            "required": [
+              "contract_version",
+              "status",
+              "usable_count",
+              "resolved_count",
+              "open_count",
+              "excluded_count",
+              "needed_min"
+            ],
+            "additionalProperties": true,
+            "x-semantics": [
+              "series only when status is ready"
+            ]
           }
         }
       }

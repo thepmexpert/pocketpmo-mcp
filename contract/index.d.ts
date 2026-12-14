@@ -12,7 +12,7 @@ export type IsoDateTime = string;
 export type EstimationMode = "guided" | "assist" | "delegate";
 export type ConfidenceLevel = "high" | "medium" | "low";
 export type DistributionType = "pert" | "triangular" | "beta";
-export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest" | "compute_pert" | "compute_critical_path" | "compute_evm" | "score_risks" | "estimate_rom" | "chance_of_date" | "explain_forecast" | "preview_whatif" | "validate_plan" | "scale_template_wbs" | "get_project_snapshot" | "get_evm_status" | "get_risk_register" | "get_calibration" | "get_health" | "get_decisions_owed" | "get_status_brief" | "get_assurance_findings" | "get_portfolio" | "list_project_links" | "request_project_link" | "record_progress" | "update_risk" | "commit_whatif_to_wbs" | "save_status_report" | "log_decision" | "get_change_status" | "list_events" | "subscribe_events" | "unsubscribe_events";
+export type ToolName = "get_capabilities" | "verify_project" | "reverify_with_mitigations" | "get_verification" | "list_projects" | "get_project_latest" | "compute_pert" | "compute_critical_path" | "compute_evm" | "score_risks" | "estimate_rom" | "chance_of_date" | "explain_forecast" | "preview_whatif" | "validate_plan" | "scale_template_wbs" | "simulate_schedule" | "compute_calibration" | "get_project_snapshot" | "get_evm_status" | "get_risk_register" | "get_calibration" | "get_health" | "get_decisions_owed" | "get_status_brief" | "get_assurance_findings" | "get_portfolio" | "list_project_links" | "request_project_link" | "record_progress" | "update_risk" | "commit_whatif_to_wbs" | "save_status_report" | "log_decision" | "get_change_status" | "list_events" | "subscribe_events" | "unsubscribe_events";
 export type ChannelProvider = "slack" | "teams" | "web";
 export type ChangeScenarioKind = "add_work_package" | "defer_work_package" | "slip_dependency" | "shift_estimate" | "mitigate_risk";
 export type Attribution = "internal" | "client" | "vendor";
@@ -1294,6 +1294,82 @@ export interface UnsubscribeEventsResult {
 }
 
 export type EventType = "snapshot_updated" | "rag_changed" | "calibration_nudge" | "forecast_drift" | "assurance_finding" | "change_applied" | "change_rejected" | "link_changed" | "resource_updated";
+
+// ---- 1.4.0 amendments and 1.5.0-1.7.0 (generated from the schema, then reviewed) ----
+
+export interface SimulateScheduleInput {
+  organization_id: string;
+  tasks?: ComputeTask[];
+  verification_id?: string;
+  iterations?: number;
+  seed?: number;
+  targets_days?: number[];
+}
+
+/** Working days. */
+export interface DurationPercentiles {
+  p10: number;
+  p50: number;
+  p80: number;
+  p90: number;
+}
+
+export interface TargetProbability {
+  target_days: number;
+  probability: number;
+}
+
+export interface TaskCriticality {
+  id: string;
+  criticality: number;
+}
+
+export interface SimulateScheduleResult {
+  contract_version: string;
+  iterations: number;
+  seed: number;
+  percentiles_days: DurationPercentiles;
+  mean_days: number;
+  std_dev_days: number;
+  target_probabilities: TargetProbability[];
+  criticality: TaskCriticality[];
+  verification_id?: string;
+}
+
+/** One weekly forecast capture, as the app's calibration trail records it. Dates are scored only when they are real calendar dates. */
+export interface CalibrationEntry {
+  week_id?: string;
+  captured_at: string;
+  resolved: boolean;
+  actual_finish_date?: string | null;
+  defendable_date?: string | null;
+  promised_date?: string | null;
+  error_days_vs_defendable?: number | null;
+  error_days_vs_promised?: number | null;
+  chance?: number | null;
+}
+
+export interface ComputeCalibrationInput {
+  organization_id: string;
+  trail: CalibrationEntry[];
+}
+
+export interface ComputeCalibrationResult {
+  contract_version: string;
+  status: "no_trail" | "insufficient_data" | "ready";
+  usable_count: number;
+  resolved_count: number;
+  open_count: number;
+  excluded_count: number;
+  needed_min: number;
+  reason?: string | null;
+  series?: Record<string, unknown>;
+}
+
+
+// ---- 1.4.0 amendments and 1.5.0-1.7.0 (generated from the schema, then reviewed) ----
+
+
 
 export type ErrorName = "ENTITLEMENT_EXCEEDED" | "CALENDAR_NOT_FOUND" | "INVALID_NETWORK_DAG" | "ENGINE_TIMEOUT" | "NOT_ENTITLED" | "UNAUTHORIZED" | "VERIFICATION_NOT_FOUND" | "WBS_CONFLICT" | "PROJECT_NOT_LINKED" | "INSUFFICIENT_SCOPE" | "CHANGE_NOT_FOUND" | "SERVICE_UNAVAILABLE" | "INVALID_PARAMS";
 export type ValidationRule = "type" | "const" | "enum" | "minLength" | "maxLength" | "pattern" | "format" | "minimum" | "maximum" | "minItems" | "maxItems" | "uniqueItems" | "required" | "minProperties" | "propertyNames" | "additionalProperties" | "estimate_order" | "date_order" | "unique_id" | "unknown_reference" | "mitigation_effect" | "mitigation_target" | "percentile_order" | "unique_percentile" | "percentile_mismatch" | "percentile_missing" | "variance_total" | "requires_target" | "requires_upgrade_url" | "reason_mismatch" | "cycle_closed" | "not_allowed";

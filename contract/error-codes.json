@@ -32,7 +32,7 @@
     {
       "code": -32005,
       "name": "NOT_ENTITLED",
-      "message": "This organization is not licensed for PocketPMO verification",
+      "message": "This organization's PocketPMO plan does not include this feature",
       "retryable": false,
       "user_action": "upgrade"
     },

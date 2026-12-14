@@ -65,6 +65,7 @@ export const VERIFICATION_TOOLS = Object.freeze([
 export const COMPUTE_TOOLS = Object.freeze([
   'compute_pert', 'compute_critical_path', 'compute_evm', 'score_risks', 'estimate_rom',
   'chance_of_date', 'explain_forecast', 'preview_whatif', 'validate_plan', 'scale_template_wbs',
+  'simulate_schedule', 'compute_calibration',
 ]);
 /** 1.5.0: reads of projects an app owner shared with a channel. */
 export const PROJECT_READ_TOOLS = Object.freeze([
@@ -157,6 +158,12 @@ export const TOOLS = deepFreeze([
   tool('scale_template_wbs',
     'Scale a PocketPMO plan template (software, construction or marketing) or a given WBS so its critical path fits a project duration: every duration and three-point estimate is scaled by the same factor. Returns the scaled WBS and the factor. Paid plans only; not counted against the verification quota.',
     'ScaleTemplateWbsInput', 'ScaleTemplateWbsResult'),
+  tool('simulate_schedule',
+    'Seeded Monte Carlo of a task network in working days with PocketPMO\'s forecast engine: P10/P50/P80/P90 durations, mean and standard deviation, the chance of finishing within each target duration, and each task\'s criticality (share of runs on the critical path). Takes tasks or a stored verification. Nothing is stored. Paid plans only; not counted against the verification quota.',
+    'SimulateScheduleInput', 'SimulateScheduleResult'),
+  tool('compute_calibration',
+    'Score a project\'s forecast-vs-actual record (its weekly calibration trail): bias, mean signed and absolute error in days and the precision trend for defendable and promised dates. Fewer than 3 resolved entries with a real actual finish date is insufficient_data with no numbers. Paid plans only; not counted against the verification quota.',
+    'ComputeCalibrationInput', 'ComputeCalibrationResult'),
 
   // ---- project_read group (1.5.0): only projects an app owner shared with the channel
   tool('get_project_snapshot',
