@@ -275,7 +275,9 @@ New error codes go in `error-codes.json` with catalog user actions.
 The decision is right for PocketPMO's own surfaces. Copies drift, and they
 have already: the stdio port, Waffle's Python and the hosted
 `simulate.js` are three versions of logic the app already has. Phase A
-removes the copies by importing the app's code in place. `simulate.js`
+removes the hosted copies by importing the app's code in place; the stdio
+port's local calculators stay, deprecated, for users without a key, until
+2.0 removes them (§6.3). `simulate.js`
 stays only as the verification engine, because it models RAID risks the
 app's forecast engine does not; the A3 golden test pins how the two differ
 (see the Phase A exit criterion).

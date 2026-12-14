@@ -208,6 +208,35 @@ describe('bridge mode', () => {
     assert.equal(toolCalls().at(-1).msg.params.arguments.iterations, 2000, 'the advertised default, not the hosted one');
   });
 
+  test('monte_carlo sends seed 42 when none is given, as the local tool', async () => {
+    answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, iterations: 2000, seed: 42, percentiles_days: { p10: 1, p50: 2, p80: 3, p90: 4 }, mean_days: 2, std_dev_days: 1, target_probabilities: [], criticality: [] } });
+    const s = bridge();
+    await run(s, 'monte_carlo', { project: PROJECT });
+    assert.equal(toolCalls().at(-1).msg.params.arguments.seed, 42);
+    await run(s, 'monte_carlo', { project: PROJECT, seed: 7 });
+    assert.equal(toolCalls().at(-1).msg.params.arguments.seed, 7);
+  });
+
+  test('a cycle error names the export\'s own ids, not the wire aliases', () => {
+    const ids = createIdMap(['Task 1', 'Task 2']);
+    assert.equal(ids.aliased, true);
+    const e = new HostedError('cycle', { code: -32003, name: 'INVALID_NETWORK_DAG', data: { cycle: [ids.wire('Task 1'), ids.wire('Task 2'), ids.wire('Task 1')] } });
+    e.data = { ...e.data, cycle: e.data.cycle.map((id) => ids.local(id)) };
+    assert.match(describeHostedError(e), /Task 1 -> Task 2 -> Task 1/);
+  });
+
+  test('a failed handshake does not carry its session id into the next initialize', async () => {
+    sessionHeader = 'sess-old';
+    notificationStatus = 400;
+    const s = bridge();
+    assert.equal((await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] })).isError, true);
+    notificationStatus = 202;
+    calls = [];
+    await run(s, 'compute_critical_path', { tasks: [{ id: 'a', duration_days: 1, dependencies: [] }] });
+    const init = calls.find((c) => c.msg.method === 'initialize');
+    assert.equal(init.headers['mcp-session-id'], undefined);
+  });
+
   test('portfolio_rollup fails as a whole on a service failure, at the first call', async () => {
     let n = 0;
     answer = () => { n += 1; return { error: { code: -32005, message: 'no', data: { error: 'NOT_ENTITLED', retryable: false, reason: 'not_entitled', upgrade_url: 'https://pocketpmo.example/up' } } }; };
@@ -401,6 +430,14 @@ describe('export mapping', () => {
     assert.deepEqual(out.input.tasks[1].dependencies, ['1']);
     assert.match(out.issues[0].message, /finish-to-start/);
   });
+  test('every changed calibration field is reported', () => {
+    const { issues } = calibrationInput({ calibrationTrail: [{
+      capturedAt: `2026-01-01T00:00:00Z${'x'.repeat(40)}`, resolved: 'yes', weekId: 'week 1', defendableDate: 20260101,
+    }] });
+    const fields = issues.map((x) => x.field).sort();
+    assert.deepEqual(fields, ['capturedAt', 'defendableDate', 'resolved', 'weekId']);
+  });
+
   test('calibration changes are reported at the export\'s own index; numeric predecessor ids keep their type warning', () => {
     const trail = Array.from({ length: 501 }, (_, i) => ({ capturedAt: '2026-01-01T00:00:00Z', resolved: false, errorDaysVsDefendable: i === 2 ? 2e6 : 1, chance: i === 3 ? 7 : 0.5 }));
     trail[1] = { resolved: false };

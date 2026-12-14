@@ -631,12 +631,16 @@ function mapOrFail(fn) {
 const SYSTEMIC_HOSTED_ERRORS = new Set(['UNAUTHORIZED', 'NOT_ENTITLED', 'INSUFFICIENT_SCOPE', 'TRANSPORT', 'RATE_LIMITED', 'SESSION_EXPIRED', 'PROTOCOL', 'BAD_RESPONSE', 'CONFIG', 'SERVICE_UNAVAILABLE', 'ENGINE_TIMEOUT', 'ERROR', 'HOSTED_ERROR']);
 
 function hostedProjectHandlers(client) {
-  const call = async (name, input, { signal } = {}) => {
+  const call = async (name, input, { signal, ids } = {}) => {
     try {
       return await client.callTool(name, { organization_id: client.organizationId, ...input }, { signal });
     } catch (e) {
       // notifications/cancelled: no reply at all (serve() drops this error).
       if (signal?.aborted) throw new MonteCarloCancelledError();
+      // A cycle names the export's own task ids, not the wire aliases.
+      if (ids?.aliased && e instanceof HostedError && Array.isArray(e.data?.cycle)) {
+        e.data = { ...e.data, cycle: e.data.cycle.map((id) => ids.local(id)) };
+      }
       const err = new DomainError(describeHostedError(e));
       // A failure of the whole service (key, plan, network), not of one request.
       err.systemic = !(e instanceof HostedError) || SYSTEMIC_HOSTED_ERRORS.has(e.errorName);
@@ -655,12 +659,12 @@ function hostedProjectHandlers(client) {
         }
         input.target_duration_days = target;
       }
-      return envelope(p, localizeIds(await call('compute_pert', input), ids), issues);
+      return envelope(p, localizeIds(await call('compute_pert', input, { ids }), ids), issues);
     },
     async critical_path(args) {
       const p = loadOrFail(args.project);
       const { input, ids, issues } = mapOrFail(() => criticalPathInput(p));
-      return envelope(p, localizeIds(await call('compute_critical_path', input), ids), issues);
+      return envelope(p, localizeIds(await call('compute_critical_path', input, { ids }), ids), issues);
     },
     async evm_metrics(args) {
       const p = loadOrFail(args.project);
@@ -676,10 +680,11 @@ function hostedProjectHandlers(client) {
     async monte_carlo(args, context) {
       const p = loadOrFail(args.project);
       const { input, ids, issues } = mapOrFail(() => simulateInput(p, {
-        iterations: args.iterations, seed: args.seed, targets: args.targets,
+        // Seed 42 when omitted, as the local tool: repeated runs give the same numbers.
+        iterations: args.iterations, seed: args.seed ?? 42, targets: args.targets,
         maxIterations: maxIterations(), maxTargets: maxTargets(),
       }));
-      return envelope(p, localizeCriticality(await call('simulate_schedule', input, { signal: context?.signal }), ids), issues);
+      return envelope(p, localizeCriticality(await call('simulate_schedule', input, { signal: context?.signal, ids }), ids), issues);
     },
     async portfolio_rollup(args) {
       // Per-project numbers come from PocketPMO; only the portfolio sums and
