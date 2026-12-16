@@ -610,12 +610,19 @@ describe('export mapping', () => {
     }
   });
 
-  test('EVM mapping takes only numbers or numeric strings for the budget and in-progress value', () => {
+  test('EVM mapping takes only numbers or decimal numeric strings for the budget and in-progress value', () => {
     const base = { startDate: '2026-01-01', endDate: '2026-12-31', evmData: { milestones: [{ percentage: 100, cost: 10, progress: 1 }] } };
     assert.throws(() => evmInput({ ...base, budget: [] }, '2026-06-01'), MappingError);
     assert.throws(() => evmInput({ ...base, budget: [50] }, '2026-06-01'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: false }, '2026-06-01'), MappingError);
     assert.equal(evmInput({ ...base, budget: '120' }, '2026-06-01').input.milestone_basis.bac, 120);
+    assert.equal(evmInput({ ...base, budget: ' 1.5e3 ' }, '2026-06-01').input.milestone_basis.bac, 1500);
     assert.throws(() => evmInput({ ...base, budget: 100, evmData: { ...base.evmData, inProgressValue: [80] } }, '2026-06-01'), MappingError);
+    assert.equal(evmInput({ ...base, budget: 100, evmData: { ...base.evmData, inProgressValue: ' 25.5 ' } }, '2026-06-01').input.milestone_basis.in_progress_value_pct, 25.5);
+    for (const hexLike of ['0x1F', '0X1f', '0b101', '0o17', '-0x10']) {
+      assert.throws(() => evmInput({ ...base, budget: hexLike }, '2026-06-01'), MappingError, `budget ${hexLike}`);
+      assert.throws(() => evmInput({ ...base, budget: 100, evmData: { ...base.evmData, inProgressValue: hexLike } }, '2026-06-01'), MappingError, `inProgressValue ${hexLike}`);
+    }
   });
 
   test('every changed calibration field is reported', () => {
