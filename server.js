@@ -1054,12 +1054,24 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
   // drain), and a held request they target is dropped, not replayed.
   const held = [];
   let heldWaiters = [];
+  // A cancellation is a NOTIFICATION: jsonrpc 2.0, method
+  // notifications/cancelled, and NO id field (an envelope with an id is not
+  // a notification and must not drop held requests or skip a response).
+  const isCancellationNotification = (request) =>
+    Boolean(request) &&
+    typeof request === 'object' &&
+    request.jsonrpc === '2.0' &&
+    request.method === 'notifications/cancelled' &&
+    request.id === undefined;
   const abortRequest = (request) => {
     const rid = request.params?.requestId;
     const entry = entryFor(rid);
     if (entry && !entry.settled) entry.controller.abort();
     if (rid === undefined || rid === null) return;
     for (let i = 0; i < held.length; i++) {
+      // Same byte cap as onLine: an oversized held line is refused on replay
+      // and must never reach JSON.parse here either.
+      if (Buffer.byteLength(held[i]) > maxMessageBytes()) continue;
       let queued;
       try {
         queued = JSON.parse(held[i]);
@@ -1083,7 +1095,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
     } catch {
       return null;
     }
-    return request && typeof request === 'object' && request.method === 'notifications/cancelled' ? request : null;
+    return isCancellationNotification(request) ? request : null;
   };
   const drainHeld = () => {
     while (held.length && pending < MAX_PENDING) onLine(held.shift());
@@ -1131,11 +1143,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
     }
     // §2.2: cancellation rides a NOTIFICATION, so it must be intercepted
     // before the generic notifications/ suppression in handleRequest.
-    if (
-      request &&
-      typeof request === 'object' &&
-      request.method === 'notifications/cancelled'
-    ) {
+    if (isCancellationNotification(request)) {
       abortRequest(request);
       return;
     }
