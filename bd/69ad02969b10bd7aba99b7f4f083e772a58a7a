@@ -1,0 +1,16 @@
+server.js
+  h_bb77324e13b22c 1052-1054,1057-1087,1098-1102,1139,1224-1226
+test/server.test.js
+  h_bb77324e13b22c 362-468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bd69ad02969b10bd7aba99b7f4f083e772a58a7a",
+  "prompts": {},
+  "humans": {
+    "h_bb77324e13b22c": {
+      "author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}
