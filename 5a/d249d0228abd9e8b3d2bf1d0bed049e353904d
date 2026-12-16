@@ -1,0 +1,16 @@
+lib/exportMapping.js
+  h_bb77324e13b22c 103-112,118,120,136-138,145
+test/bridge.test.js
+  h_bb77324e13b22c 613,617,619,621-625
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5ad249d0228abd9e8b3d2bf1d0bed049e353904d",
+  "prompts": {},
+  "humans": {
+    "h_bb77324e13b22c": {
+      "author": "David <david4david4david4@gmail.com>"
+    }
+  }
+}
