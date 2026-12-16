@@ -359,6 +359,113 @@ describe('review batch 5 hardening', () => {
     assert.equal(ids.indexOf('late-ping'), 1001, 'lines behind a held call keep their order behind it');
   });
 
+  test('cancellation is processed while tool calls are held behind a full backlog', async () => {
+    // cubic P2 / CodeRabbit Minor: a cancellation line buffered behind a held
+    // tool call must reach the in-flight calculation NOW, not wait for the
+    // backlog to drain (by then the run may have finished and the abort is
+    // a no-op). Prove it by observing the abort signal before releasing any
+    // write callback.
+    const written = [];
+    let heldCallbacks = [];
+    const fakeStdout = {
+      write(chunk, cb) {
+        written.push(chunk);
+        heldCallbacks.push(cb);
+        return false;
+      },
+      on() {}
+    };
+    const { serve } = await import('../server.js');
+    const { MonteCarloCancelledError } = await import('../lib/calculators.js');
+    const { PassThrough } = await import('node:stream');
+    const stdin = new PassThrough({ highWaterMark: 1 << 20 });
+    let aborted = false;
+    let drained = false;
+    const rl = serve({
+      stdin,
+      stdout: fakeStdout,
+      surface: {
+        handlers: {
+          monte_carlo: (args, context) => new Promise((resolve, reject) => {
+            context.signal.addEventListener('abort', () => {
+              aborted = true;
+              reject(new MonteCarloCancelledError());
+            });
+          }),
+          list_projects: () => ({ projects: [] })
+        }
+      }
+    });
+    rl.on('drained', () => { drained = true; });
+    const closed = new Promise((resolve) => rl.on('close', resolve));
+    const lines = [];
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'mc', method: 'tools/call', params: { name: 'monte_carlo', arguments: { project: '101' } } }));
+    for (let i = 1; i <= 999; i++) lines.push(JSON.stringify({ jsonrpc: '2.0', id: i, method: 'ping' }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'held-tool', method: 'tools/call', params: { name: 'list_projects', arguments: {} } }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'mc' } }));
+    stdin.write(lines.join('\n') + '\n');
+    stdin.end();
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(aborted, true, 'the cancellation aborts the in-flight call before the backlog drains');
+    assert.equal(written.length, 1, 'write callbacks were still blocked while the abort landed (non-vacuity)');
+    await closed;
+    while (heldCallbacks.length) {
+      heldCallbacks.splice(0).forEach((cb) => cb());
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
+    }
+    for (let i = 0; i < 50 && !drained; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(drained, true, 'server drains cleanly after the cancelled call');
+    const parsed = written.map((c) => JSON.parse(c));
+    assert.equal(parsed.some((p) => p.id === 'mc'), false, 'a cancelled request must get NO response');
+    assert.ok(parsed.some((p) => p.id === 'held-tool'), 'the held tool call is still answered after the drain');
+    assert.equal(parsed.length, 1000, '999 pings + the held tool call; nothing for the cancelled call');
+  });
+
+  test('a cancellation drops the held tool call it targets, keeping later held lines', async () => {
+    const written = [];
+    let heldCallbacks = [];
+    const fakeStdout = {
+      write(chunk, cb) {
+        written.push(chunk);
+        heldCallbacks.push(cb);
+        return false;
+      },
+      on() {}
+    };
+    const { serve } = await import('../server.js');
+    const { PassThrough } = await import('node:stream');
+    const stdin = new PassThrough({ highWaterMark: 1 << 20 });
+    let getProjectCalls = 0;
+    const rl = serve({
+      stdin,
+      stdout: fakeStdout,
+      surface: {
+        handlers: {
+          get_project: () => { getProjectCalls++; return { project: 'x' }; },
+          list_projects: () => ({ projects: [] })
+        }
+      }
+    });
+    const lines = [];
+    for (let i = 1; i <= 1000; i++) lines.push(JSON.stringify({ jsonrpc: '2.0', id: i, method: 'ping' }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'held-tool', method: 'tools/call', params: { name: 'get_project', arguments: { project: 'x' } } }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'held-next', method: 'tools/call', params: { name: 'list_projects', arguments: {} } }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 'held-tool' } }));
+    stdin.write(lines.join('\n') + '\n');
+    stdin.end();
+    await new Promise((resolve) => rl.on('close', resolve));
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    while (heldCallbacks.length) {
+      heldCallbacks.splice(0).forEach((cb) => cb());
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
+    }
+    const ids = written.map((c) => JSON.parse(c).id);
+    assert.equal(getProjectCalls, 0, 'the cancelled held call must never run');
+    assert.equal(ids.includes('held-tool'), false, 'the cancelled held call gets no response');
+    assert.equal(ids.length, 1001, '1000 pings + the surviving held call');
+    assert.equal(ids[1000], 'held-next', 'the surviving held call keeps its place in arrival order');
+  });
+
   test('parse errors count against the cap', async () => {
     // OLD: writeResponse decremented `pending` for parse errors that were
     // never incremented — each garbage line DEFLATED the counter, so a

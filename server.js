@@ -1049,8 +1049,42 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
   // Lines read while the output backlog is full are HELD, in order, and
   // replayed as it drains: rl.pause() does not stop lines already buffered
   // in the current chunk, and a held request must still run and be answered.
+  // Cancellations are the exception: they never wait behind the queue (a
+  // buffered abort must reach an in-flight calculation now, not after the
+  // drain), and a held request they target is dropped, not replayed.
   const held = [];
   let heldWaiters = [];
+  const abortRequest = (request) => {
+    const rid = request.params?.requestId;
+    const entry = entryFor(rid);
+    if (entry && !entry.settled) entry.controller.abort();
+    if (rid === undefined || rid === null) return;
+    for (let i = 0; i < held.length; i++) {
+      let queued;
+      try {
+        queued = JSON.parse(held[i]);
+      } catch {
+        continue;
+      }
+      if (queued && typeof queued === 'object' && queued.id === rid) {
+        held.splice(i, 1);
+        break;
+      }
+    }
+  };
+  const cancellationFromLine = (line) => {
+    const trimmed = line.trim();
+    // Oversized lines are never parsed (onLine rejects them), so they cannot
+    // be cancellations — same byte cap as onLine, measured untrimmed.
+    if (!trimmed || trimmed.charCodeAt(0) !== 123 || Buffer.byteLength(line) > maxMessageBytes()) return null;
+    let request;
+    try {
+      request = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+    return request && typeof request === 'object' && request.method === 'notifications/cancelled' ? request : null;
+  };
   const drainHeld = () => {
     while (held.length && pending < MAX_PENDING) onLine(held.shift());
     if (!held.length) heldWaiters.splice(0).forEach((resolve) => resolve());
@@ -1061,6 +1095,11 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
   };
   rl.on('line', (line) => {
     if (held.length) {
+      const cancellation = cancellationFromLine(line);
+      if (cancellation) {
+        abortRequest(cancellation);
+        return;
+      }
       held.push(line); // keep arrival order behind the lines already held
       return;
     }
@@ -1097,9 +1136,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
       typeof request === 'object' &&
       request.method === 'notifications/cancelled'
     ) {
-      const rid = request.params?.requestId;
-      const entry = entryFor(rid);
-      if (entry && !entry.settled) entry.controller.abort();
+      abortRequest(request);
       return;
     }
     // §2.2: concurrency cap — a monte_carlo call beyond the cap gets a
@@ -1184,7 +1221,9 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
       // Reserve the reply's output slot now (CodeRabbit round 1): an admitted
       // async call (monte carlo or a hosted bridge call) always gets its reply.
       pending++;
-      if (pending >= MAX_PENDING) rl.pause();
+      // A held call replayed during the close drain can lift pending to the cap
+      // AFTER readline closed; pause() on a closed Interface throws.
+      if (pending >= MAX_PENDING && !inputClosed) rl.pause();
       const tracked = response.then(
         (res) => {
           releaseInflight();
