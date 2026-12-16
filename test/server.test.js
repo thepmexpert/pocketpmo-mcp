@@ -327,6 +327,38 @@ describe('review batch 5 hardening', () => {
     assert.deepEqual(written.map((c) => JSON.parse(c).id), Array.from({ length: 1000 }, (_, i) => i + 1));
   });
 
+  test('a tool call past the cap is held and answered once the backlog drains', async () => {
+    const written = [];
+    let heldCallbacks = [];
+    const fakeStdout = {
+      write(chunk, cb) {
+        written.push(chunk);
+        heldCallbacks.push(cb);
+        return false;
+      },
+      on() {}
+    };
+    const { serve } = await import('../server.js');
+    const { PassThrough } = await import('node:stream');
+    const stdin = new PassThrough({ highWaterMark: 1 << 20 });
+    const rl = serve({ stdin, stdout: fakeStdout });
+    const lines = [];
+    for (let i = 1; i <= 1000; i++) lines.push(JSON.stringify({ jsonrpc: '2.0', id: i, method: 'ping' }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'tool', method: 'tools/call', params: { name: 'list_projects', arguments: {} } }));
+    lines.push(JSON.stringify({ jsonrpc: '2.0', id: 'late-ping', method: 'ping' }));
+    stdin.write(lines.join('\n') + '\n');
+    stdin.end();
+    await new Promise((resolve) => rl.on('close', resolve));
+    for (let i = 0; i < 10; i++) await new Promise((resolve) => setImmediate(resolve));
+    while (heldCallbacks.length) {
+      heldCallbacks.splice(0).forEach((cb) => cb());
+      for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve));
+    }
+    const ids = written.map((c) => JSON.parse(c).id);
+    assert.equal(ids.indexOf('tool'), 1000, 'the held tool call is answered, after everything admitted before it');
+    assert.equal(ids.indexOf('late-ping'), 1001, 'lines behind a held call keep their order behind it');
+  });
+
   test('parse errors count against the cap', async () => {
     // OLD: writeResponse decremented `pending` for parse errors that were
     // never incremented — each garbage line DEFLATED the counter, so a

@@ -593,6 +593,31 @@ describe('export mapping', () => {
     assert.deepEqual(out.input.tasks[1].dependencies, ['1']);
     assert.match(out.issues[0].message, /finish-to-start/);
   });
+  test('a duplicate empty id is reported by its file, not as an empty label', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmo-label-'));
+    const acts = [{ id: 't1', duration: 2, optimistic: 1, mostLikely: 2, pessimistic: 3 }];
+    fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify({ id: '', name: 'One', status: 'active', activities: acts }));
+    fs.writeFileSync(path.join(dir, 'b.json'), JSON.stringify({ id: '', name: 'Two', status: 'active', activities: acts }));
+    answer = () => ({ structuredContent: { contract_version: CONTRACT_VERSION, tasks: [{ id: 't1', expected_days: 2, variance: 1, std_dev_days: 1, on_critical_path: true }], critical_path: ['t1'], expected_duration_days: 2, std_dev_days: 1, assumes_independent_durations: true } });
+    const prev = process.env.PMO_PROJECTS_DIR;
+    process.env.PMO_PROJECTS_DIR = dir;
+    try {
+      const body = JSON.parse((await run(bridge(), 'portfolio_rollup', {})).text);
+      assert.deepEqual(body.loadSkipped.map((x) => x.project), ['b.json'], JSON.stringify(body.loadSkipped));
+    } finally {
+      process.env.PMO_PROJECTS_DIR = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('EVM mapping takes only numbers or numeric strings for the budget and in-progress value', () => {
+    const base = { startDate: '2026-01-01', endDate: '2026-12-31', evmData: { milestones: [{ percentage: 100, cost: 10, progress: 1 }] } };
+    assert.throws(() => evmInput({ ...base, budget: [] }, '2026-06-01'), MappingError);
+    assert.throws(() => evmInput({ ...base, budget: [50] }, '2026-06-01'), MappingError);
+    assert.equal(evmInput({ ...base, budget: '120' }, '2026-06-01').input.milestone_basis.bac, 120);
+    assert.throws(() => evmInput({ ...base, budget: 100, evmData: { ...base.evmData, inProgressValue: [80] } }, '2026-06-01'), MappingError);
+  });
+
   test('every changed calibration field is reported', () => {
     const { issues } = calibrationInput({ calibrationTrail: [{
       capturedAt: `2026-01-01T00:00:00Z${'x'.repeat(40)}`, resolved: 'yes', weekId: 'week 1', defendableDate: 20260101,

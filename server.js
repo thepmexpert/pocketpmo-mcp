@@ -264,7 +264,8 @@ function projectKeyAndLabel(project, file) {
       const rendered = String(project.id);
       return {
         key: `id:${rendered}`,
-        label: typeof project.id === 'string' || typeof project.id === 'number' ? rendered : file,
+        // An empty id renders as '': name the file instead, as before.
+        label: (typeof project.id === 'string' || typeof project.id === 'number') && rendered !== '' ? rendered : file,
       };
     }
   } catch {
@@ -961,6 +962,8 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
   // the pipe) are delivered TO the callback, consumed there, and the chain
   // continues with later responses; a destroyed stream settles its pending
   // callbacks, so the chain cannot wedge.
+  // Set once the line handler exists (below); called as the backlog drains.
+  let resumeInput = () => {};
   let tail = Promise.resolve();
   let pending = 0; // admitted responses not yet fully written
   const MAX_PENDING = 1000;
@@ -969,12 +972,12 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
       try {
         stdout.write(JSON.stringify(payload) + '\n', () => {
           pending--;
-          if (pending < MAX_PENDING && !inputClosed) rl.resume(); // unblock paused input
+          resumeInput(); // replay held lines, then unblock paused input
           resolve();
         });
       } catch {
         pending--; // synchronous write error: fail-soft, keep serving
-        if (pending < MAX_PENDING && !inputClosed) rl.resume();
+        resumeInput();
         resolve();
       }
     });
@@ -1043,7 +1046,27 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
   // sweep round 1, cubic P1 — same failure class as the batch-5 exit bug).
   const asyncSettlers = new Set();
 
+  // Lines read while the output backlog is full are HELD, in order, and
+  // replayed as it drains: rl.pause() does not stop lines already buffered
+  // in the current chunk, and a held request must still run and be answered.
+  const held = [];
+  let heldWaiters = [];
+  const drainHeld = () => {
+    while (held.length && pending < MAX_PENDING) onLine(held.shift());
+    if (!held.length) heldWaiters.splice(0).forEach((resolve) => resolve());
+  };
+  resumeInput = () => {
+    drainHeld();
+    if (!held.length && pending < MAX_PENDING && !inputClosed) rl.resume();
+  };
   rl.on('line', (line) => {
+    if (held.length) {
+      held.push(line); // keep arrival order behind the lines already held
+      return;
+    }
+    onLine(line);
+  });
+  const onLine = (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
     const limit = maxMessageBytes();
@@ -1089,9 +1112,12 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
       respond(null, { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'invalid request: expected an object' } });
       return;
     }
-    // Enforce MAX_PENDING before dispatching async calls (rl.pause does not
-    // stop already-buffered lines from firing in the same chunk).
+    // Enforce MAX_PENDING before dispatching. A tools/call is HELD and
+    // replayed once the backlog drains: a tool call always gets its reply
+    // (as async calls did before this guard). Other requests past the cap
+    // are dropped, per the admission policy at `respond` below.
     if (!(typeof request.method === 'string' && request.method.startsWith('notifications/')) && pending >= MAX_PENDING) {
+      if (request.method === 'tools/call') held.push(line);
       rl.pause();
       return;
     }
@@ -1171,7 +1197,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
           if (error instanceof MonteCarloCancelledError) {
             // No reply: hand the reserved slot back.
             pending--;
-            if (pending < MAX_PENDING && !inputClosed) rl.resume();
+            resumeInput();
             return;
           }
           console.error(`pocketpmo-mcp: internal error in tool '${request.params?.name}':`, error);
@@ -1198,7 +1224,7 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
     releaseInflight();
     if (response === null) return;
     respond(response.id, response);
-  });
+  };
   // HandleRequest is synchronous, but responses queue in the chain while
   // stdout applies backpressure — the direct-run exit path must await it.
   // inputClosed gates rl.resume(): resume() on a closed Interface throws
@@ -1213,8 +1239,9 @@ export function serve({ stdin = process.stdin, stdout = process.stdout, surface 
     // they enqueue, or a direct-run exit truncates every in-flight result
     // (bot sweep round 1, cubic P1 — same failure class as the batch-5
     // exit-truncation bug this await originally fixed).
-    tail
-      .catch(() => {})
+    // Held lines were read before close: run them before exiting.
+    (held.length ? new Promise((resolve) => heldWaiters.push(resolve)) : Promise.resolve())
+      .then(() => tail.catch(() => {}))
       .then(() => Promise.allSettled([...asyncSettlers]))
       .then(() => tail.catch(() => {}))
       .then(() => rl.emit('drained'));
