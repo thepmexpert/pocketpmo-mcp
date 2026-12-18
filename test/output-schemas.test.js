@@ -183,7 +183,7 @@ function fakeHosted() {
     if (msg.method === 'initialize') {
       return json({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '0' } } });
     }
-    const out = outputs[msg.params.name];
+    const out = outputs[msg.params.name] ?? fixture(msg.params.name);
     return json({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out, isError: false } });
   };
 }
@@ -259,4 +259,49 @@ test('#17: the README lists every issue code with its severity', () => {
   for (const [name, entry] of Object.entries(ISSUE_CODES)) {
     assert.ok(readme.includes(`| \`${name}\` | ${entry.severity} | ${entry.summary} |`), `README is missing ${name}`);
   }
+});
+
+test('#17: in bridge mode every hosted compute tool returns structuredContent that matches its outputSchema', async () => {
+  const surface = buildToolSurface({ env: { PPMO_API_KEY: 'ppmo_test_org-7__s3cret' }, fetchImpl: fakeHosted(), log: () => {} });
+  const localNames = new Set(Object.keys(LOCAL_OUTPUT_SCHEMAS));
+  const hosted = surface.tools.filter((t) => !localNames.has(t.name));
+  assert.ok(hosted.length >= 11, `expected the hosted compute tools, got ${hosted.length}`);
+  for (const tool of hosted) {
+    const inputFile = fs.readdirSync(FIXTURES).find((f) => f.startsWith(`${tool.name}.input`) && f.endsWith('.json'));
+    assert.ok(inputFile, `${tool.name}: no input fixture`);
+    const args = JSON.parse(fs.readFileSync(path.join(FIXTURES, inputFile), 'utf8')).value;
+    const res = await handleRequest(req(tool.name, args), surface.handlers, null, surface.tools);
+    assert.equal(res.result.isError, false, `${tool.name}: ${res.result.content[0].text}`);
+    assert.equal(tool.outputSchema.type, 'object', tool.name);
+    assert.ok(res.result.structuredContent, `${tool.name} returns structuredContent`);
+    assert.deepEqual(JSON.parse(res.result.content[0].text), wire(res.result.structuredContent), `${tool.name}: text and structuredContent agree`);
+    assert.deepEqual(check(tool.outputSchema, wire(res.result.structuredContent)), [], tool.name);
+  }
+});
+
+test('#17: an export with only an id, or only a name, still matches the schemas', async () => {
+  const { name: _n, ...idOnly } = SAMPLE;
+  const { id: _i, ...nameOnly } = SAMPLE;
+  for (const [project, label] of [[idOnly, String(SAMPLE.id)], [nameOnly, SAMPLE.name]]) {
+    await withDir([project], async () => {
+      const surface = buildToolSurface({ env: {}, log: () => {} });
+      assertConforms(surface, await runAll(surface, handleRequest, label));
+    });
+  }
+});
+
+test('#17: issueCode refuses inherited property names', () => {
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    assert.throws(() => issueCode(name), /not in lib\/issueCodes\.js/, name);
+  }
+});
+
+test('#17: bridged portfolio rows carry the cost-ledger issues', async () => {
+  const project = { ...SAMPLE, costData: { expenses: [...SAMPLE.costData.expenses, { id: 'bad', amount: 'n/a', date: '2026-09-01' }] } };
+  await withDir([project], async () => {
+    const surface = buildToolSurface({ env: { PPMO_API_KEY: 'ppmo_test_org-7__s3cret' }, fetchImpl: fakeHosted(), log: () => {} });
+    const res = await handleRequest(req('portfolio_rollup', { statusDate: '2026-09-30' }), surface.handlers, null, surface.tools);
+    const row = res.result.structuredContent.projects[0];
+    assert.ok(row.issues.some((i) => i.code === 'EXPENSE_INVALID' && i.expenseId === 'bad'), JSON.stringify(row));
+  });
 });

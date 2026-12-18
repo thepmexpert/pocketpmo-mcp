@@ -44,6 +44,11 @@ if (process.env.TZ !== 'UTC') {
 register(pathToFileURL(path.join(here, 'golden', 'loader.mjs')), import.meta.url, { data: { app } });
 
 const git = (...args) => execFileSync('git', ['-C', app, ...args], { encoding: 'utf8' }).trim();
+// Goldens name the commit they came from, so the app checkout must be clean.
+if (git('status', '--porcelain', '--untracked-files=no')) {
+  console.error('gen-golden: the app checkout has uncommitted changes; commit or stash them so the goldens name their real source');
+  process.exit(2);
+}
 const commit = git('rev-parse', 'HEAD');
 const importApp = (file) => import(pathToFileURL(path.join(app, file)).href);
 

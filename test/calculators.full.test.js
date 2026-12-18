@@ -1332,9 +1332,10 @@ test('review §2.2: runMonteCarloAsync honours AbortSignal cancellation', async 
 // SAMPLED zero on the successor — a degenerate normal (mean 0, stdDev 0)
 // returns 0 every iteration, so ef(pred) === ef(succ) every iteration. The
 // old finish-order backward pass processed pred FIRST and read succ's ls
-// before it was set; with reused states that was iteration N-1's value.
-// The backward pass now runs in reverse topological order (succ first),
-// and the ls reset stays as a guard.
+// before it was set (a tie-order bug); the per-iteration ls reset made that
+// read the maxEF fallback, never iteration N-1's value. The backward pass
+// now runs in reverse topological order (succ first), and the reset stays
+// as a guard.
 test('bot sweep r1: fast-path state reuse never leaks stale ls into criticality', () => {
   const acts = [
     { id: 'pred', duration: 3, predecessors: [] },

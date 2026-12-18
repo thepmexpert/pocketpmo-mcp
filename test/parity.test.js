@@ -62,14 +62,18 @@ for (const [name, calc] of Object.entries(CALCULATORS)) {
 test('parity: every golden case of the CPM fast path matches cpmNetwork', () => {
   for (const c of load('cpm').cases) {
     const fast = cpmNetworkFast(c.input);
-    if (fast === null) continue; // cycles fall back to cpmNetwork by design
+    if (fast === null) {
+      // Only cycles fall back to cpmNetwork; anything else means the fast path broke.
+      assert.equal(c.name, 'dependency cycle', `${c.name}: unexpected fast-path fallback`);
+      continue;
+    }
     assert.deepEqual(fast, cpmNetwork(c.input), c.name);
   }
 });
 
 test('parity: seeded Monte Carlo is deterministic (same seed, identical output)', () => {
   for (const c of load('monteCarlo').cases) {
-    const run = () => runMonteCarlo({ ...c.input, iterations: 500, rng: makeRng(SEED) });
+    const run = () => runMonteCarlo({ ...c.input, iterations: MC_ITERATIONS, rng: makeRng(SEED) });
     assert.deepEqual(run(), run(), c.name);
   }
 });

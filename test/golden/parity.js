@@ -307,10 +307,6 @@ export const CALCULATORS = {
       why: 'the app uses a closed-form normal CDF approximation rounded to whole percent; the bridge uses the A&S erf approximation'
     },
     divergent: {
-      'beyond three sigma': {
-        status: 'deliberate',
-        why: 'The app clamps |z| > 3 to 0%/100%; the bridge keeps the normal tail (see pertCompletionProbability).'
-      },
       'zero standard deviation': {
         status: 'deliberate',
         why: 'The app answers 50% when stdDev is 0; the bridge answers a deterministic 0 or 1.'
@@ -323,10 +319,10 @@ export const CALCULATORS = {
     cases: MC_CASES,
     bridge: mcBridge,
     tolerance: {
-      abs: 0.1,
+      abs: 0.06,
       why:
         'both sides draw from the same seeded stream in the same order; the app rounds each sampled duration to 0.1 day, the bridge keeps it whole, ' +
-        'so durations differ by a few hundredths of a day and criticality shares by about 0.02 (the app rounded samples tie more often)'
+        'so durations differ by at most 0.05 day and criticality shares by about 0.02 (the app rounded samples tie more often)'
     },
     divergent: {}
   },
@@ -335,7 +331,7 @@ export const CALCULATORS = {
     functions: ['calculateEvmTotals'],
     cases: EVM_CASES,
     bridge: evmBridge,
-    tolerance: { abs: 0.01, why: 'the bridge rounds money to 2 dp and indices to 4 dp at the boundary' },
+    tolerance: { abs: 0.0001, why: 'both sides round money to 2 dp and indices to 4 dp; only float noise may differ' },
     divergent: {}
   }
 };

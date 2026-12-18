@@ -10,8 +10,8 @@
   },
   "generatedBy": "scripts/gen-golden.mjs",
   "tolerance": {
-    "abs": 0.01,
-    "why": "the bridge rounds money to 2 dp and indices to 4 dp at the boundary"
+    "abs": 0.0001,
+    "why": "both sides round money to 2 dp and indices to 4 dp; only float noise may differ"
   },
   "cases": [
     {

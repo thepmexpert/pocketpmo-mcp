@@ -631,6 +631,8 @@ describe('export mapping', () => {
     }, { capturedAt: '2026-01-02T00:00:00Z', resolved: null }] });
     const fields = issues.map((x) => x.field).sort();
     assert.deepEqual(fields, ['capturedAt', 'defendableDate', 'resolved', 'resolved', 'weekId']);
+    // An invalid weekId drops only that field, not the entry.
+    assert.equal(issues.find((x) => x.field === 'weekId').code, 'CALIBRATION_FIELD_INVALID');
   });
 
   test('calibration changes are reported at the export\'s own index; numeric predecessor ids keep their type warning', () => {

@@ -479,7 +479,7 @@ const LOCAL_HANDLERS = {
     const expenses = p.costData?.expenses;
     if (Array.isArray(expenses)) {
       const ledger = ledgerActuals({ expenses, statusDate });
-      out.ledger = {
+      if (ledger.asOf) out.ledger = {
         actualCostFromLedger: ledger.actualCost,
         committedCostFromLedger: ledger.committedCost,
         expensesCounted: ledger.counted,
@@ -721,7 +721,7 @@ function hostedProjectHandlers(client) {
         const name = displayString(project.name || label);
         const entry = { name, file };
         try { ({ input: entry.pert, ids: entry.pertIds, issues: entry.pertIssues } = pertInput(project)); } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
-        try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        try { ({ input: entry.evm, issues: entry.evmIssues } = evmInput(project, statusDate)); } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         // The id is reserved only by a file that can be analyzed, as in the
         // local roll-up: an unusable first file does not hide a usable duplicate.
         if (entry.pert || entry.evm) seen.add(key);
@@ -735,10 +735,10 @@ function hostedProjectHandlers(client) {
         const row = { project: m.name, file: m.file, pert: null, evm: null };
         // As the local roll-up: how many declared dependency semantics were
         // sent as finish-to-start or left out, with the details.
-        if (m.pertIssues?.length) {
-          row.dependencyWarnings = m.pertIssues.length;
-          row.issues = m.pertIssues;
-        }
+        if (m.pertIssues?.length) row.dependencyWarnings = m.pertIssues.length;
+        // Dependency issues and cost-ledger issues (entries left out of spend).
+        const rowIssues = [...(m.pertIssues ?? []), ...(m.evmIssues ?? [])];
+        if (rowIssues.length) row.issues = rowIssues;
         // A failed hosted call is recorded on its row; the other projects still count.
         if (m.pert) {
           try {

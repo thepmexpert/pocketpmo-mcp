@@ -71,11 +71,16 @@ Design guarantees:
 
 ### Structured output and issue codes
 
-Every tool lists an `outputSchema` (`lib/outputSchemas.js`), and every result
-carries its payload twice: as `structuredContent` for clients that read
-structured results, and as JSON text in `content` for those that do not. In
-bridge mode the project tools' schemas describe the envelope around
-PocketPMO's hosted result (`project`, `source`, `result`, `issues`).
+Every tool lists an `outputSchema` (`lib/outputSchemas.js`), and every
+successful result carries its payload twice: as `structuredContent` for
+clients that read structured results, and as JSON text in `content` for those
+that do not. Error results (`isError: true`) carry only the text message. In
+bridge mode the per-project tools (`pert_estimate`, `critical_path`,
+`evm_metrics`, `risk_register`, `monte_carlo`, and `calibration_history` with
+a `projectId`) answer with an envelope around PocketPMO's hosted result
+(`project`, `source`, `result`, `issues`); `portfolio_rollup` is flat, and
+`calibration_history` without a `projectId` lists the projects directory
+locally, as in local mode.
 
 Every entry in an `issues[]` array has a stable `code` and a `severity`
 (`lib/issueCodes.js`) next to its human-readable `message`, so a client can
@@ -330,14 +335,16 @@ test/golden/        parity goldens taken from the app's calculators
 
 ## Parity with the app
 
-The local calculators are ports of the PocketPMO app's
+The local calculators (the deprecated mode without `PPMO_API_KEY`) are ports of the PocketPMO app's
 (`cloudpocketpmo/src/utils/{cpmCalculator,pertCalculator,monteCarloEngine,evmCalculator}.js`),
 and they must stay faithful to them. `test/parity.test.js` enforces that:
 `test/golden/*.json` hold the app's own results for fixed cases (linear chain,
 diamond, merge node, independent terminals, disconnected networks,
 zero-duration milestones, cycles, seeded Monte Carlo runs, EVM status dates),
-each file naming the app commit it came from, and the bridge must match them
-within a stated tolerance.
+each file naming the app commit it came from, and the local ports must match
+them within a stated tolerance. The harness covers the local ports only; in
+bridge mode the app's own engines answer, and `test/bridge.test.js` covers the
+mapping to them.
 
 When an app calculator changes, regenerate the goldens from an app checkout
 (with its `node_modules` installed) and port the change in the same PR:
@@ -354,7 +361,7 @@ fails the build until the goldens are regenerated. Today's list:
 |---|---|---|
 | CPM | unknown predecessor reference | open: the app leaves the activity unscheduled; the bridge drops the reference and reports it |
 | PERT | reversed or negative triple | deliberate: the bridge answers NaN, as the app's UI never stores one |
-| PERT probability | beyond three sigma, zero stdDev | deliberate: the bridge keeps the normal tail and answers 0/1 for zero spread |
+| PERT probability | zero stdDev | deliberate: the bridge answers a deterministic 0 or 1 for zero spread (the app answers 50%) |
 
 ## Roadmap
 

@@ -78,13 +78,6 @@
       ],
       "app": {
         "percent": 100
-      },
-      "divergence": {
-        "status": "deliberate",
-        "why": "The app clamps |z| > 3 to 0%/100%; the bridge keeps the normal tail (see pertCompletionProbability).",
-        "bridge": {
-          "percent": 100
-        }
       }
     },
     {

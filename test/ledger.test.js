@@ -144,3 +144,38 @@ test('evmMetrics itself is unchanged by the ledger (parity with the app)', () =>
   const args = { budget: 1000, milestones: [{ percentage: 100, cost: 900, progress: 1 }], startDate: '2026-01-01', endDate: '2026-02-01', statusDate: '2026-01-16' };
   assert.equal(evmMetrics(args).actualCost, 900);
 });
+
+test('ledgerActuals: a date with trailing text is not a date', () => {
+  const out = ledgerActuals({
+    statusDate: '2026-12-31',
+    expenses: [
+      { id: 'a', amount: 1, date: '2026-01-01garbage' },
+      { id: 'b', amount: 2, date: '2026-01-01T10:00:00Z' },
+      { id: 'c', amount: 4, date: '2026-01-01 10:00' }
+    ]
+  });
+  assert.equal(out.actualCost, 6);
+  assert.deepEqual(out.issues.map((i) => i.expenseId), ['a']);
+});
+
+test('ledgerActuals: an unusable status date is reported, not replaced with today', () => {
+  const out = ledgerActuals({ statusDate: 'not-a-date', expenses: [{ amount: 5, date: '2020-01-01' }] });
+  assert.equal(out.asOf, null);
+  assert.equal(out.actualCost, null);
+  assert.deepEqual(out.issues.map((i) => [i.code, i.field]), [['DATE_INVALID', 'statusDate']]);
+});
+
+test('evm_metrics: no ledger block when the status date is unusable', async () => {
+  const out = await evmTool(SAMPLE, '2026-13-45');
+  assert.equal(out.ledger, undefined);
+  assert.ok(out.issues.some((i) => i.code === 'DATE_INVALID' && i.field === 'statusDate'));
+});
+
+test('bridge: combining same-day entries never passes the per-entry amount limit', () => {
+  const big = 9e14;
+  const project = { ...SAMPLE, costData: { expenses: [{ amount: big, date: '2026-08-10' }, { amount: big, date: '2026-08-10' }] } };
+  const { input } = evmInput(project, '2026-09-30');
+  assert.equal(input.expenses.length, 2);
+  assert.ok(input.expenses.every((e) => Math.abs(e.amount) <= 1e15));
+  assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
+});
