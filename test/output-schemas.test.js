@@ -316,3 +316,16 @@ test('#17: a schedule-only portfolio (no EVM data) matches the portfolio schema'
     assert.deepEqual(check(tool.outputSchema, wire(res.result.structuredContent)), []);
   });
 });
+
+test('#17: activities without an id still match the PERT and CPM schemas', async () => {
+  const project = { ...SAMPLE, activities: SAMPLE.activities.map((a, i) => (i === 0 ? (({ id: _x, ...rest }) => rest)(a) : a)) };
+  await withDir([project], async () => {
+    const surface = buildToolSurface({ env: {}, log: () => {} });
+    for (const name of ['pert_estimate', 'critical_path']) {
+      const res = await handleRequest(req(name, { project: SAMPLE.name }), surface.handlers, null, surface.tools);
+      assert.equal(res.result.isError, false, res.result.content[0].text);
+      const tool = surface.tools.find((t) => t.name === name);
+      assert.deepEqual(check(tool.outputSchema, wire(res.result.structuredContent)), [], name);
+    }
+  });
+});

@@ -179,3 +179,29 @@ test('bridge: combining same-day entries never passes the per-entry amount limit
   assert.ok(input.expenses.every((e) => Math.abs(e.amount) <= 1e15));
   assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
 });
+
+test('ledgerActuals: a timestamp with an impossible clock or offset is not a date', () => {
+  const out = ledgerActuals({
+    statusDate: '2026-12-31',
+    expenses: [
+      { id: 'h', amount: 1, date: '2026-01-01T25:00Z' },
+      { id: 'o', amount: 1, date: '2026-01-01T10:00+99:00' },
+      { id: 'ok', amount: 2, date: '2026-01-01T23:59:59+05:30' }
+    ]
+  });
+  assert.equal(out.actualCost, 2);
+  assert.deepEqual(out.issues.map((i) => i.expenseId), ['h', 'o']);
+});
+
+test('bridge: past the entry cap, large amounts fold into several bounded chunks', () => {
+  const day = (i) => new Date(Date.UTC(1990, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+  const expenses = [4e14, 4e14, 4e14].map((amount, i) => ({ amount, date: day(i) }));
+  for (let i = 3; i < MAX_HOSTED_EXPENSES + 1; i++) expenses.push({ amount: 1, date: day(i) });
+  const { input, issues } = evmInput({ ...SAMPLE, costData: { expenses } }, '2026-12-31');
+  assert.ok(input.expenses.length <= MAX_HOSTED_EXPENSES);
+  assert.ok(input.expenses.every((e) => Math.abs(e.amount) <= 1e15));
+  const total = input.expenses.reduce((t, e) => t + e.amount, 0);
+  assert.equal(total, ledgerActuals({ expenses, statusDate: '2026-12-31' }).actualCost);
+  assert.ok(issues.some((i) => i.code === 'EXPENSES_TRUNCATED'));
+  assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
+});
