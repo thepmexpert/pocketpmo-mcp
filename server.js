@@ -30,6 +30,7 @@ import {
   MonteCarloCancelledError,
   makeRng,
   evmMetrics,
+  ledgerActuals,
   validateActivities,
   validDuration,
   effectivePertTriple,
@@ -177,7 +178,7 @@ const LOCAL_TOOLS = [
   {
     name: 'evm_metrics',
     description:
-      'Earned value metrics: PV, EV, AC, CPI, SPI, EAC, VAC and timeline percentage. SEMANTICS: AC is DERIVED (milestone cost x progress under the PocketPMO export model), not ledger-recorded spend; costData.expenses are not incorporated.',
+      'Earned value metrics: PV, EV, AC, CPI, SPI, EAC, VAC and timeline percentage. SEMANTICS: AC is DERIVED (milestone cost x progress under the PocketPMO export model), not ledger-recorded spend; it is also returned as derivedActualCost. When the export has a cost ledger (costData.expenses), recorded spend to the status date is reported beside it in ledger (actualCostFromLedger, committedCostFromLedger), never substituted for AC.',
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -462,15 +463,31 @@ const LOCAL_HANDLERS = {
 
   evm_metrics(args) {
     const p = loadOrFail(args.project);
+    const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
     const result = evmMetrics({
       budget: p.evmData?.projectBudget ?? p.budget,
       milestones: p.evmData?.milestones ?? [],
       inProgressValue: p.evmData?.inProgressValue ?? 50,
       startDate: p.startDate,
       endDate: p.endDate,
-      statusDate: args.statusDate ?? new Date().toISOString().slice(0, 10)
+      statusDate
     });
-    return { project: p.name, ...result, read_only: true };
+    // Issue #16: AC stays derived (named explicitly as derivedActualCost);
+    // recorded spend from the cost ledger is reported beside it, as the
+    // app's hosted compute_evm does with burn_rate, never in its place.
+    const out = { project: p.name, ...result, derivedActualCost: result.actualCost };
+    const expenses = p.costData?.expenses;
+    if (Array.isArray(expenses)) {
+      const ledger = ledgerActuals({ expenses, statusDate });
+      out.ledger = {
+        actualCostFromLedger: ledger.actualCost,
+        committedCostFromLedger: ledger.committedCost,
+        expensesCounted: ledger.counted,
+        expensesAfterStatusDate: ledger.afterStatusDate
+      };
+      out.issues = [...result.issues, ...ledger.issues];
+    }
+    return { ...out, read_only: true };
   },
 
   portfolio_rollup(args) {
@@ -614,6 +631,7 @@ const PROJECT_DESCRIPTION_SUFFIX =
 const BRIDGE_DESCRIPTION_SUFFIXES = {
   portfolio_rollup: ' Bridge mode: each project\'s PERT and EVM numbers come from PocketPMO\'s hosted service; the portfolio sums and the CPI/SPI of those sums are taken locally. Results are flat (no `result` field); a project whose hosted call failed carries `pertError` or `evmError`.',
   monte_carlo: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. Iterations default to 2000 and are kept within 100 and PMO_MAX_ITERATIONS (at most 50000); targets within PMO_MAX_TARGETS (at most 100). A moved value is listed in `issues`.',
+  evm_metrics: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. The cost ledger is sent along, so recorded spend comes back as `result.burn_rate` (spent, committed) while `result.metrics.ac` stays derived; ledger entries left out are listed in `issues`.',
   calibration_history: ' Bridge mode: with `projectId` the calibration is calculated by PocketPMO\'s hosted service (result under `result`); without it, the projects directory is listed locally.',
 };
 const bridgeDescription = (t) => t.description + (BRIDGE_DESCRIPTION_SUFFIXES[t.name] ?? PROJECT_DESCRIPTION_SUFFIX);
@@ -670,8 +688,8 @@ function hostedProjectHandlers(client) {
     async evm_metrics(args) {
       const p = loadOrFail(args.project);
       const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
-      const { input } = mapOrFail(() => evmInput(p, statusDate));
-      return envelope(p, await call('compute_evm', input));
+      const { input, issues } = mapOrFail(() => evmInput(p, statusDate));
+      return envelope(p, await call('compute_evm', input), issues);
     },
     async risk_register(args) {
       const p = loadOrFail(args.project);

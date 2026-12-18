@@ -1,0 +1,146 @@
+// Issue #16: recorded spend from the cost ledger (costData.expenses) is
+// reported beside EVM's derived AC, as the app's hosted compute_evm reports
+// burn_rate, and never replaces it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ledgerActuals, evmMetrics } from '../lib/calculators.js';
+import { evmInput, MAX_HOSTED_EXPENSES } from '../lib/exportMapping.js';
+import { validate } from '../contract/index.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SAMPLE = JSON.parse(fs.readFileSync(path.join(here, '..', 'data', 'sample-project.json'), 'utf8'));
+
+test('ledgerActuals: actual and committed spend to the status date', () => {
+  const out = ledgerActuals({
+    statusDate: '2026-03-31',
+    expenses: [
+      { amount: 1000, date: '2026-01-10', type: 'actual' },
+      { amount: 250.5, date: '2026-02-01' }, // type defaults to actual
+      { amount: -100, date: '2026-02-15', type: 'actual' }, // a refund
+      { amount: '400', date: '2026-03-01T10:00:00Z', type: 'committed' }, // numeric text, timestamp date
+      { amount: 999, date: '2026-04-01', type: 'actual' } // after the status date: not spent yet
+    ]
+  });
+  assert.equal(out.actualCost, 1150.5);
+  assert.equal(out.committedCost, 400);
+  assert.equal(out.counted, 4);
+  assert.equal(out.afterStatusDate, 1);
+  assert.deepEqual(out.issues, []);
+  assert.deepEqual(out.expenses[3], { amount: 400, date: '2026-03-01', type: 'committed' });
+});
+
+test('ledgerActuals: unusable entries are left out with EXPENSE_INVALID', () => {
+  const out = ledgerActuals({
+    statusDate: '2026-12-31',
+    expenses: [
+      null,
+      { id: 'x1', amount: 10 },
+      { id: 'x2', amount: 10, date: '2026-02-30' },
+      { id: 'x3', amount: 'ten', date: '2026-01-01' },
+      { id: 'x4', amount: '0x1F', date: '2026-01-01' },
+      { id: 'x5', amount: 10, date: '2026-01-01', type: 'forecast' },
+      { id: 'ok', amount: 5, date: '2026-01-01' }
+    ]
+  });
+  assert.equal(out.actualCost, 5);
+  assert.deepEqual(out.issues.map((i) => [i.code, i.severity, i.expenseId, i.field]), [
+    ['EXPENSE_INVALID', 'error', null, 'expenses'],
+    ['EXPENSE_INVALID', 'error', 'x1', 'date'],
+    ['EXPENSE_INVALID', 'error', 'x2', 'date'],
+    ['EXPENSE_INVALID', 'error', 'x3', 'amount'],
+    ['EXPENSE_INVALID', 'error', 'x4', 'amount'],
+    ['EXPENSE_INVALID', 'error', 'x5', 'type']
+  ]);
+});
+
+const { buildToolSurface, handleRequest } = await import('../server.js');
+
+async function evmTool(project, statusDate) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmo-mcp-ledger-'));
+  fs.writeFileSync(path.join(dir, 'p.json'), JSON.stringify(project));
+  const prev = process.env.PMO_PROJECTS_DIR;
+  process.env.PMO_PROJECTS_DIR = dir;
+  try {
+    const surface = buildToolSurface({ env: {}, log: () => {} });
+    const res = await handleRequest(
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'evm_metrics', arguments: { project: project.name, statusDate } } },
+      surface.handlers,
+      null,
+      surface.tools
+    );
+    assert.equal(res.result.isError, false, res.result.content[0].text);
+    return res.result.structuredContent;
+  } finally {
+    if (prev === undefined) delete process.env.PMO_PROJECTS_DIR;
+    else process.env.PMO_PROJECTS_DIR = prev;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('evm_metrics: ledger spend sits beside the derived AC, which it never changes', async () => {
+  const out = await evmTool(SAMPLE, '2026-09-30');
+  assert.deepEqual(out.ledger, {
+    actualCostFromLedger: 150000,
+    committedCostFromLedger: 53500,
+    expensesCounted: 3,
+    expensesAfterStatusDate: 0
+  });
+  assert.equal(out.derivedActualCost, out.actualCost);
+
+  const { costData: _ledger, ...withoutLedger } = SAMPLE;
+  const bare = await evmTool(withoutLedger, '2026-09-30');
+  assert.equal(bare.ledger, undefined, 'no ledger in the export: no ledger block');
+  assert.equal(bare.actualCost, out.actualCost, 'AC does not depend on the ledger');
+  assert.equal(bare.cpi, out.cpi);
+
+  const early = await evmTool(SAMPLE, '2026-08-31');
+  assert.equal(early.ledger.actualCostFromLedger, 62000);
+  assert.equal(early.ledger.expensesAfterStatusDate, 2);
+});
+
+test('evm_metrics: unusable ledger entries are reported in issues', async () => {
+  const project = { ...SAMPLE, costData: { expenses: [...SAMPLE.costData.expenses, { id: 'bad', amount: 'n/a', date: '2026-09-01' }] } };
+  const out = await evmTool(project, '2026-09-30');
+  assert.equal(out.ledger.actualCostFromLedger, 150000);
+  assert.ok(out.issues.some((i) => i.code === 'EXPENSE_INVALID' && i.expenseId === 'bad'));
+});
+
+test('bridge: compute_evm input carries the ledger and stays valid under the contract', () => {
+  const { input, issues } = evmInput(SAMPLE, '2026-09-30');
+  assert.deepEqual(input.expenses, [
+    { amount: 62000, date: '2026-08-14', type: 'actual' },
+    { amount: 88000, date: '2026-09-04', type: 'actual' },
+    { amount: 53500, date: '2026-09-18', type: 'committed' }
+  ]);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
+
+  const { costData: _c, ...bare } = SAMPLE;
+  assert.equal(evmInput(bare, '2026-09-30').input.expenses, undefined, 'no ledger, no expenses');
+});
+
+test('bridge: same-day entries combine; past the cap the oldest dates merge and totals hold', () => {
+  const day = (i) => new Date(Date.UTC(1990, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+  const expenses = [];
+  for (let i = 0; i < MAX_HOSTED_EXPENSES + 50; i++) expenses.push({ amount: 1, date: day(i) }, { amount: 2, date: day(i) });
+  expenses.push({ amount: 7, date: day(0), type: 'committed' });
+  const project = { ...SAMPLE, costData: { expenses } };
+  const statusDate = '2026-12-31';
+  const { input, issues } = evmInput(project, statusDate);
+  assert.ok(input.expenses.length <= MAX_HOSTED_EXPENSES);
+  const total = (type) => input.expenses.filter((e) => e.type === type).reduce((t, e) => t + e.amount, 0);
+  const local = ledgerActuals({ expenses, statusDate });
+  assert.equal(total('actual'), local.actualCost);
+  assert.equal(total('committed'), local.committedCost);
+  assert.ok(issues.some((i) => i.code === 'EXPENSES_TRUNCATED'));
+  assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
+});
+
+test('evmMetrics itself is unchanged by the ledger (parity with the app)', () => {
+  const args = { budget: 1000, milestones: [{ percentage: 100, cost: 900, progress: 1 }], startDate: '2026-01-01', endDate: '2026-02-01', statusDate: '2026-01-16' };
+  assert.equal(evmMetrics(args).actualCost, 900);
+});

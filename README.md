@@ -52,7 +52,7 @@ crashes on bad input.
 | `pert_estimate` | `project`, `targetDuration?` | per-activity expected/variance/stdDev, roll-up, P(completion ≤ target). Assumes independent activity durations — correlated durations (shared resources, common risks) make the true variance larger; treat roll-up as optimistic |
 | `critical_path` | `project` | es/ef/ls/lf/float, critical set, project duration |
 | `monte_carlo` | `project`, `iterations?`, `targets?`, `seed?` | p10/p50/p90 (R-7), mean/σ, P(≤ target), criticalActivityFrequency |
-| `evm_metrics` | `project`, `statusDate?` | PV, EV, AC, CPI, SPI, EAC, VAC, timeline % (EAC/VAC null when CPI can't be computed, e.g. AC=0 or EV=0) |
+| `evm_metrics` | `project`, `statusDate?` | PV, EV, AC, CPI, SPI, EAC, VAC, timeline % (EAC/VAC null when CPI can't be computed, e.g. AC=0 or EV=0). AC is derived (milestone cost × progress, also as `derivedActualCost`); with a cost ledger, `ledger` adds recorded spend to the status date (`actualCostFromLedger`, `committedCostFromLedger`) beside it, never in its place |
 | `portfolio_rollup` | `statusDate?` | cross-project PERT totals + EVM aggregates over ALL projects; projects that fail to load or carry no data are skipped and reported. Independence assumed; CPI/SPI computed from summed EV/AC/PV, never averaged from project indices; PERT + EVM only (no Monte Carlo) |
 | `risk_register` | `project` | risks scored P×I, ranked |
 | `calibration_history` | `projectId?` | the project's own forecast-vs-actual record used for coaching: trail status (no_trail / insufficient_data / ready), bias label, per-series signed/absolute error means, precision trend, resolved entries newest-first (capped at 20). Omit `projectId` for a per-project status list. Fewer than 3 usable resolved entries is `insufficient_data` with no numeric claims; entries with missing or impossible dates are excluded and reported, never scored. No ratings, no peer comparison |
@@ -110,6 +110,8 @@ adjustment within documented limits.
 | `DATE_INVALID` | warning | A date is not a valid YYYY-MM-DD date or timezone-qualified timestamp; it is not used. |
 | `DATES_MISSING` | warning | The start or finish date is missing; the timeline percentage is 0. |
 | `DATE_RANGE_INVALID` | warning | The finish date is not after the start date; the timeline percentage is 0. |
+| `EXPENSE_INVALID` | error | A cost ledger expense has no valid date, amount or type; it is left out of ledger spend. |
+| `EXPENSES_TRUNCATED` | warning | The cost ledger has more entries than PocketPMO accepts; the oldest were combined. |
 | `RISK_INVALID` | error | A risk needs an id, probability and impact on the 1-5 scale; it is left out. |
 | `RISK_DUPLICATE_ID` | error | A risk repeats an earlier risk id; it is left out. |
 | `ITERATIONS_ADJUSTED` | info | The iteration count was moved into the allowed range. |
