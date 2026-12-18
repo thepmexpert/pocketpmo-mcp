@@ -38,6 +38,8 @@ import {
   round4
 } from './lib/calculators.js';
 import { createPortfolioFold } from './lib/portfolio.js';
+import { issueCode } from './lib/issueCodes.js';
+import { LOCAL_OUTPUT_SCHEMAS, BRIDGE_OUTPUT_SCHEMAS } from './lib/outputSchemas.js';
 import {
   readTrailSummary,
   computeCalibrationHistory,
@@ -227,7 +229,7 @@ const LOCAL_TOOLS = [
       }
     }
   }
-];
+].map((t) => ({ ...t, outputSchema: LOCAL_OUTPUT_SCHEMAS[t.name] }));
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -329,7 +331,7 @@ const LOCAL_HANDLERS = {
         !validDuration(a.duration) &&
         !(a.distribution && typeof a.distribution.mostLikely === 'number')
       ) {
-        issues.push({ activityId: a.id ?? null, field: 'duration', message: 'no usable duration; pert stats will be NaN', received: a.duration ?? null });
+        issues.push({ ...issueCode('ESTIMATES_INVALID'), activityId: a.id ?? null, field: 'duration', message: 'no usable duration; pert stats will be NaN', received: a.duration ?? null });
       }
       // Raw distribution triples bypass the app's edit-mode validation, so
       // ordering/positivity violations surface here as issues — checked on
@@ -337,6 +339,7 @@ const LOCAL_HANDLERS = {
       // same shared predicate pertStats uses.
       if (!validPertOrdering(o, m, pe)) {
         issues.push({
+          ...issueCode('ESTIMATES_INVALID'),
           activityId: a.id ?? null,
           field: 'distribution',
           message: `estimates violate optimistic <= mostLikely <= pessimistic with all values finite >= 0; pert stats will be NaN`,
@@ -355,6 +358,7 @@ const LOCAL_HANDLERS = {
     const rollup = pertRollup(detailed);
     for (const id of rollup.skipped) {
       issues.push({
+        ...issueCode('ACTIVITY_EXCLUDED_FROM_ROLLUP'),
         activityId: id,
         field: 'statistics',
         message: `activity excluded from roll-up: expected/variance are not finite (invalid or missing estimates)`
@@ -817,7 +821,9 @@ export function buildToolSurface({ env = process.env, fetchImpl, sleep, log = (m
   }
   const client = createHostedClient({ config, fetchImpl, sleep, clientInfo: SERVER_INFO });
   const tools = [
-    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: bridgeDescription(t) } : t)),
+    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name)
+      ? { ...t, description: bridgeDescription(t), outputSchema: BRIDGE_OUTPUT_SCHEMAS[t.name] }
+      : t)),
     ...HOSTED_TOOLS
   ];
   return {
@@ -838,8 +844,9 @@ const TOOLS = SURFACE.tools;
 function textResult(payload, { structured = false } = {}) {
   // §4.2: machine-readable payloads ship COMPACT — pretty-printing was
   // pure response bloat for JSON consumers (every MCP client parses this
-  // text as JSON; indentation helps no one). Tools that declare an
-  // outputSchema (the hosted compute tools) also return structuredContent.
+  // text as JSON; indentation helps no one). Every tool declares an
+  // outputSchema, so results also carry the payload as structuredContent;
+  // the text copy stays for clients that read only content (issue #17).
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
     ...(structured ? { structuredContent: payload } : {}),

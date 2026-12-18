@@ -69,6 +69,57 @@ Design guarantees:
   `pertCalculator`, `cpmCalculator`, `monteCarloEngine`, `evmCalculator`;
   each documents its source function in `lib/calculators.js`.
 
+### Structured output and issue codes
+
+Every tool lists an `outputSchema` (`lib/outputSchemas.js`), and every result
+carries its payload twice: as `structuredContent` for clients that read
+structured results, and as JSON text in `content` for those that do not. In
+bridge mode the project tools' schemas describe the envelope around
+PocketPMO's hosted result (`project`, `source`, `result`, `issues`).
+
+Every entry in an `issues[]` array has a stable `code` and a `severity`
+(`lib/issueCodes.js`) next to its human-readable `message`, so a client can
+act on the code without parsing text. Codes are part of the contract:
+adding one is not a breaking change, renaming or removing one is. Issues
+never fail a call (warn and continue); `error` marks an item that was left
+out or has no usable result, `warning` an input that was repaired, `info` an
+adjustment within documented limits.
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `ACTIVITIES_EMPTY` | error | No activities to analyse. |
+| `ACTIVITY_ID_MISSING` | error | An activity has no id; it is left out. |
+| `DUPLICATE_ACTIVITY_ID` | error | Two activities share an id; references to it are ambiguous. |
+| `DEPENDENCY_CYCLE` | error | Activities depend on each other in a loop; they cannot be scheduled. |
+| `PREDECESSOR_UNKNOWN` | warning | A predecessor reference matches no activity; it is ignored. |
+| `DEPENDENCY_TYPE_UNSUPPORTED` | warning | A dependency declares SS/FF/SF or a lag; it is treated as finish-to-start with zero lag. |
+| `DURATION_INVALID` | warning | An activity duration is not a positive finite number; a fallback is used. |
+| `ESTIMATES_INVALID` | error | Three-point estimates are missing or invalid; the activity has no PERT statistics. |
+| `ESTIMATES_OUT_OF_ORDER` | warning | Estimates violate optimistic <= most likely <= pessimistic; they are sorted. |
+| `ACTIVITY_EXCLUDED_FROM_ROLLUP` | error | An activity has no finite statistics and is left out of the roll-up. |
+| `DISTRIBUTION_NOT_OBJECT` | warning | A distribution is not an object; the default distribution is used. |
+| `DISTRIBUTION_TYPE_UNKNOWN` | warning | A distribution type is not recognised; triangular is used. |
+| `DISTRIBUTION_PARAM_INVALID` | warning | A distribution parameter is not usable; it is replaced or clamped. |
+| `DISTRIBUTION_MEAN_IGNORED` | warning | A triangular distribution states a mean that disagrees with its triple; the mean is ignored. |
+| `DISTRIBUTION_KEY_UNKNOWN` | warning | A distribution names no known activity; it is ignored. |
+| `BUDGET_INVALID` | warning | The budget is not a usable number; 0 is used. |
+| `IN_PROGRESS_VALUE_INVALID` | warning | The in-progress value is out of range or not a number; it is clamped or defaulted. |
+| `MILESTONE_INVALID` | warning | A milestone percentage or cost is not usable; it is clamped. |
+| `MILESTONE_PROGRESS_UNKNOWN` | warning | A milestone progress value is not recognised; the milestone earns nothing. |
+| `MILESTONE_PERCENT_OVER_100` | warning | Milestone percentages total more than 100; earned value may exceed BAC. |
+| `DATE_INVALID` | warning | A date is not a valid YYYY-MM-DD date or timezone-qualified timestamp; it is not used. |
+| `DATES_MISSING` | warning | The start or finish date is missing; the timeline percentage is 0. |
+| `DATE_RANGE_INVALID` | warning | The finish date is not after the start date; the timeline percentage is 0. |
+| `RISK_INVALID` | error | A risk needs an id, probability and impact on the 1-5 scale; it is left out. |
+| `RISK_DUPLICATE_ID` | error | A risk repeats an earlier risk id; it is left out. |
+| `ITERATIONS_ADJUSTED` | info | The iteration count was moved into the allowed range. |
+| `TARGETS_TRUNCATED` | warning | Targets beyond the cap were ignored. |
+| `CALIBRATION_ENTRY_INVALID` | error | A calibration entry is unusable; it is left out. |
+| `CALIBRATION_FIELD_INVALID` | warning | A calibration field is not usable; it is sent as null or a default. |
+| `CALIBRATION_VALUE_CLAMPED` | warning | A calibration value is outside the allowed range; it is clamped. |
+| `CALIBRATION_TEXT_TRUNCATED` | warning | A calibration text field is too long; it is cut. |
+| `CALIBRATION_TRAIL_TRUNCATED` | warning | Only the newest calibration entries were sent. |
+
 ## PocketPMO bridge (1.0)
 
 Set `PPMO_API_KEY` (PocketPMO paid plans) and the server becomes a bridge to
