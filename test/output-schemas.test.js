@@ -305,3 +305,14 @@ test('#17: bridged portfolio rows carry the cost-ledger issues', async () => {
     assert.ok(row.issues.some((i) => i.code === 'EXPENSE_INVALID' && i.expenseId === 'bad'), JSON.stringify(row));
   });
 });
+
+test('#17: a schedule-only portfolio (no EVM data) matches the portfolio schema', async () => {
+  const { evmData: _e, costData: _c, budget: _b, ...scheduleOnly } = SAMPLE;
+  await withDir([scheduleOnly], async () => {
+    const surface = buildToolSurface({ env: {}, log: () => {} });
+    const res = await handleRequest(req('portfolio_rollup', {}), surface.handlers, null, surface.tools);
+    assert.equal(res.result.isError, false, res.result.content[0].text);
+    const tool = surface.tools.find((t) => t.name === 'portfolio_rollup');
+    assert.deepEqual(check(tool.outputSchema, wire(res.result.structuredContent)), []);
+  });
+});

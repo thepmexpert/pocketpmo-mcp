@@ -30,9 +30,9 @@ for (const [name, calc] of Object.entries(CALCULATORS)) {
     assert.deepEqual(golden.source.functions, calc.functions);
     assert.deepEqual(golden.tolerance, calc.tolerance, 'tolerance changed: regenerate the goldens');
     assert.deepEqual(
-      golden.cases.map((c) => c.name),
-      calc.cases.map((c) => c.name),
-      'case list changed: regenerate the goldens'
+      golden.cases.map((c) => ({ name: c.name, input: c.input })),
+      calc.cases.map((c) => ({ name: c.name, input: JSON.parse(JSON.stringify(c.input)) })),
+      'case list or a case input changed: regenerate the goldens'
     );
     for (const c of golden.cases) {
       const declared = calc.divergent[c.name];
