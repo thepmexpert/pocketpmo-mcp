@@ -205,3 +205,11 @@ test('bridge: past the entry cap, large amounts fold into several bounded chunks
   assert.ok(issues.some((i) => i.code === 'EXPENSES_TRUNCATED'));
   assert.deepEqual(validate('ComputeEvmInput', { organization_id: 'org_acme', ...input }), { valid: true, issues: [] });
 });
+
+test('ledgerActuals: a timezone-less status timestamp is rejected, as evmMetrics rejects it', () => {
+  const naive = ledgerActuals({ statusDate: '2026-03-01T10:00', expenses: [{ amount: 5, date: '2026-01-01T10:00' }] });
+  assert.equal(naive.asOf, null);
+  assert.ok(naive.issues.some((i) => i.code === 'DATE_INVALID' && i.field === 'statusDate'));
+  const zoned = ledgerActuals({ statusDate: '2026-03-01T10:00Z', expenses: [{ amount: 5, date: '2026-01-01T10:00' }] });
+  assert.equal(zoned.actualCost, 5);
+});
