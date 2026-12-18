@@ -123,6 +123,7 @@ function assertConforms(surface, results) {
   for (const { name, args, res } of results) {
     const tool = surface.tools.find((t) => t.name === name);
     assert.ok(tool.outputSchema, `${name} lists an outputSchema`);
+    assert.equal(tool.outputSchema.type, 'object', `${name}: MCP requires an object outputSchema root`);
     assert.ok(res.result.structuredContent, `${name} returns structuredContent`);
     assert.deepEqual(JSON.parse(res.result.content[0].text), wire(res.result.structuredContent), `${name}: text and structuredContent agree`);
     assert.deepEqual(check(tool.outputSchema, wire(res.result.structuredContent)), [], `${name} ${JSON.stringify(args)}`);
