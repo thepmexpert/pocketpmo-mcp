@@ -1,0 +1,164 @@
+{
+  "calculator": "evm",
+  "source": {
+    "repository": "thepmexpert/cloudpocketpmo",
+    "commit": "8b417ae54541c20987b73201b0b01f001d8e7ca8",
+    "file": "src/utils/evmCalculator.js",
+    "functions": [
+      "calculateEvmTotals"
+    ]
+  },
+  "generatedBy": "scripts/gen-golden.mjs",
+  "tolerance": {
+    "abs": 0.01,
+    "why": "the bridge rounds money to 2 dp and indices to 4 dp at the boundary"
+  },
+  "cases": [
+    {
+      "name": "mid-project, mixed progress",
+      "input": {
+        "budget": 100000,
+        "startDate": "2026-01-01",
+        "endDate": "2026-07-01",
+        "statusDate": "2026-04-01",
+        "milestones": [
+          {
+            "percentage": 30,
+            "cost": 28000,
+            "progress": 1
+          },
+          {
+            "percentage": 40,
+            "cost": 30000,
+            "progress": 0.1
+          },
+          {
+            "percentage": 30,
+            "cost": 25000,
+            "progress": 0
+          }
+        ]
+      },
+      "app": {
+        "bac": 100000,
+        "pv": 49723.76,
+        "ev": 50000,
+        "ac": 43000,
+        "cpi": 1.1628,
+        "spi": 1.0056,
+        "projectDurationDays": 181
+      }
+    },
+    {
+      "name": "custom in-progress value",
+      "input": {
+        "budget": 50000,
+        "inProgressValue": 25,
+        "startDate": "2026-03-01",
+        "endDate": "2026-12-31",
+        "statusDate": "2026-06-15",
+        "milestones": [
+          {
+            "percentage": 50,
+            "cost": 20000,
+            "progress": 1
+          },
+          {
+            "percentage": 50,
+            "cost": 26000,
+            "progress": 0.1
+          }
+        ]
+      },
+      "app": {
+        "bac": 50000,
+        "pv": 17377.05,
+        "ev": 31250,
+        "ac": 26500,
+        "cpi": 1.1792,
+        "spi": 1.7983,
+        "projectDurationDays": 305
+      }
+    },
+    {
+      "name": "status date before start",
+      "input": {
+        "budget": 80000,
+        "startDate": "2026-05-01",
+        "endDate": "2026-11-01",
+        "statusDate": "2026-04-01",
+        "milestones": [
+          {
+            "percentage": 100,
+            "cost": 80000,
+            "progress": 0
+          }
+        ]
+      },
+      "app": {
+        "bac": 80000,
+        "pv": 0,
+        "ev": 0,
+        "ac": 0,
+        "cpi": 0,
+        "spi": 0,
+        "projectDurationDays": 184
+      }
+    },
+    {
+      "name": "status date after finish, all complete",
+      "input": {
+        "budget": 120000,
+        "startDate": "2026-01-01",
+        "endDate": "2026-03-01",
+        "statusDate": "2026-04-15",
+        "milestones": [
+          {
+            "percentage": 60,
+            "cost": 70000,
+            "progress": 1
+          },
+          {
+            "percentage": 40,
+            "cost": 55000,
+            "progress": 1
+          }
+        ]
+      },
+      "app": {
+        "bac": 120000,
+        "pv": 120000,
+        "ev": 120000,
+        "ac": 125000,
+        "cpi": 0.96,
+        "spi": 1,
+        "projectDurationDays": 59
+      }
+    },
+    {
+      "name": "no recorded cost",
+      "input": {
+        "budget": 30000,
+        "startDate": "2026-01-01",
+        "endDate": "2026-02-01",
+        "statusDate": "2026-01-16",
+        "milestones": [
+          {
+            "percentage": 100,
+            "cost": 0,
+            "progress": 0.1
+          }
+        ]
+      },
+      "app": {
+        "bac": 30000,
+        "pv": 14516.13,
+        "ev": 15000,
+        "ac": 0,
+        "cpi": 0,
+        "spi": 1.0333,
+        "projectDurationDays": 31
+      }
+    }
+  ]
+}

@@ -272,7 +272,36 @@ demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
 server.json         official MCP Registry metadata (published with mcp-publisher)
 test/               node:test suites (zero deps; run on Node ≥ 20.11)
+test/golden/        parity goldens taken from the app's calculators
 ```
+
+## Parity with the app
+
+The local calculators are ports of the PocketPMO app's
+(`cloudpocketpmo/src/utils/{cpmCalculator,pertCalculator,monteCarloEngine,evmCalculator}.js`),
+and they must stay faithful to them. `test/parity.test.js` enforces that:
+`test/golden/*.json` hold the app's own results for fixed cases (linear chain,
+diamond, merge node, independent terminals, disconnected networks,
+zero-duration milestones, cycles, seeded Monte Carlo runs, EVM status dates),
+each file naming the app commit it came from, and the bridge must match them
+within a stated tolerance.
+
+When an app calculator changes, regenerate the goldens from an app checkout
+(with its `node_modules` installed) and port the change in the same PR:
+
+```bash
+TZ=UTC node scripts/gen-golden.mjs --app ../cloudpocketpmo
+```
+
+Divergences are allowed only where `test/golden/parity.js` lists them with a
+reason. For those, the bridge's own output is pinned, so a port change still
+fails the build until the goldens are regenerated. Today's list:
+
+| Calculator | Case | Status |
+|---|---|---|
+| CPM | unknown predecessor reference | open: the app leaves the activity unscheduled; the bridge drops the reference and reports it |
+| PERT | reversed or negative triple | deliberate: the bridge answers NaN, as the app's UI never stores one |
+| PERT probability | beyond three sigma, zero stdDev | deliberate: the bridge keeps the normal tail and answers 0/1 for zero spread |
 
 ## Roadmap
 

@@ -1,0 +1,127 @@
+{
+  "calculator": "pert",
+  "source": {
+    "repository": "thepmexpert/cloudpocketpmo",
+    "commit": "8b417ae54541c20987b73201b0b01f001d8e7ca8",
+    "file": "src/utils/pertCalculator.js",
+    "functions": [
+      "calculatePertStats"
+    ]
+  },
+  "generatedBy": "scripts/gen-golden.mjs",
+  "tolerance": {
+    "abs": 0.0051,
+    "why": "the app rounds with toFixed(2), the bridge with Math.round at 2 dp"
+  },
+  "cases": [
+    {
+      "name": "symmetric triple",
+      "input": [
+        2,
+        4,
+        6
+      ],
+      "app": {
+        "expected": 4,
+        "variance": 0.44,
+        "stdDev": 0.67
+      }
+    },
+    {
+      "name": "right-skewed triple",
+      "input": [
+        3,
+        5,
+        14
+      ],
+      "app": {
+        "expected": 6.17,
+        "variance": 3.36,
+        "stdDev": 1.83
+      }
+    },
+    {
+      "name": "degenerate triple",
+      "input": [
+        5,
+        5,
+        5
+      ],
+      "app": {
+        "expected": 5,
+        "variance": 0,
+        "stdDev": 0
+      }
+    },
+    {
+      "name": "fractional triple",
+      "input": [
+        0.5,
+        1.25,
+        4
+      ],
+      "app": {
+        "expected": 1.58,
+        "variance": 0.34,
+        "stdDev": 0.58
+      }
+    },
+    {
+      "name": "reversed triple",
+      "input": [
+        9,
+        5,
+        2
+      ],
+      "app": {
+        "expected": 5.17,
+        "variance": 1.36,
+        "stdDev": 1.17
+      },
+      "divergence": {
+        "status": "deliberate",
+        "why": "The app computes stats for a reversed triple; the bridge returns NaN (null here) because the app UI never stores one.",
+        "bridge": {
+          "expected": null,
+          "variance": null,
+          "stdDev": null
+        }
+      }
+    },
+    {
+      "name": "negative optimistic",
+      "input": [
+        -1,
+        2,
+        3
+      ],
+      "app": {
+        "expected": 1.67,
+        "variance": 0.44,
+        "stdDev": 0.67
+      },
+      "divergence": {
+        "status": "deliberate",
+        "why": "The app computes stats for negative estimates; the bridge returns NaN (null here) because the app UI never stores them.",
+        "bridge": {
+          "expected": null,
+          "variance": null,
+          "stdDev": null
+        }
+      }
+    },
+    {
+      "name": "numeric strings",
+      "input": [
+        "1",
+        "2",
+        "9"
+      ],
+      "app": {
+        "expected": 3,
+        "variance": 1.78,
+        "stdDev": 1.33
+      }
+    }
+  ]
+}

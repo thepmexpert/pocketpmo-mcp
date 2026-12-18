@@ -1,0 +1,109 @@
+{
+  "calculator": "pertProbability",
+  "source": {
+    "repository": "thepmexpert/cloudpocketpmo",
+    "commit": "8b417ae54541c20987b73201b0b01f001d8e7ca8",
+    "file": "src/utils/pertCalculator.js",
+    "functions": [
+      "calculatePertCompletionProbability"
+    ]
+  },
+  "generatedBy": "scripts/gen-golden.mjs",
+  "tolerance": {
+    "abs": 1,
+    "why": "the app uses a closed-form normal CDF approximation rounded to whole percent; the bridge uses the A&S erf approximation"
+  },
+  "cases": [
+    {
+      "name": "target at the mean",
+      "input": [
+        20,
+        3,
+        20
+      ],
+      "app": {
+        "percent": 50
+      }
+    },
+    {
+      "name": "one sigma above",
+      "input": [
+        20,
+        3,
+        23
+      ],
+      "app": {
+        "percent": 84
+      }
+    },
+    {
+      "name": "one sigma below",
+      "input": [
+        20,
+        3,
+        17
+      ],
+      "app": {
+        "percent": 16
+      }
+    },
+    {
+      "name": "half sigma above",
+      "input": [
+        40,
+        4,
+        42
+      ],
+      "app": {
+        "percent": 69
+      }
+    },
+    {
+      "name": "two sigma above",
+      "input": [
+        10,
+        2,
+        14
+      ],
+      "app": {
+        "percent": 98
+      }
+    },
+    {
+      "name": "beyond three sigma",
+      "input": [
+        10,
+        1,
+        14
+      ],
+      "app": {
+        "percent": 100
+      },
+      "divergence": {
+        "status": "deliberate",
+        "why": "The app clamps |z| > 3 to 0%/100%; the bridge keeps the normal tail (see pertCompletionProbability).",
+        "bridge": {
+          "percent": 100
+        }
+      }
+    },
+    {
+      "name": "zero standard deviation",
+      "input": [
+        10,
+        0,
+        12
+      ],
+      "app": {
+        "percent": 50
+      },
+      "divergence": {
+        "status": "deliberate",
+        "why": "The app answers 50% when stdDev is 0; the bridge answers a deterministic 0 or 1.",
+        "bridge": {
+          "percent": 100
+        }
+      }
+    }
+  ]
+}
