@@ -320,6 +320,8 @@ export const CALCULATORS = {
     bridge: mcBridge,
     tolerance: {
       abs: 0.06,
+      // Criticality shares get their own, tighter bound (observed ~0.02).
+      paths: { '.criticality': 0.03 },
       why:
         'both sides draw from the same seeded stream in the same order; the app rounds each sampled duration to 0.1 day, the bridge keeps it whole, ' +
         'so durations differ by at most 0.05 day and criticality shares by about 0.02 (the app rounded samples tie more often)'
@@ -338,20 +340,25 @@ export const CALCULATORS = {
 
 /**
  * Compare a bridge projection with an expected value. Returns a list of
- * "path: got X, want Y" strings; empty when they match within `abs`.
+ * "path: got X, want Y" strings; empty when they match within the tolerance.
+ * `tol` is a number, or a calculator tolerance ({ abs, paths }) where
+ * `paths` maps a path prefix such as '.criticality' to its own bound.
  */
-export function diff(got, want, abs, path = '') {
+export function diff(got, want, tol, path = '') {
   if (typeof want === 'number' && typeof got === 'number') {
+    const abs = typeof tol === 'number'
+      ? tol
+      : Object.entries(tol.paths ?? {}).find(([prefix]) => path.startsWith(prefix))?.[1] ?? tol.abs;
     return Math.abs(got - want) <= abs ? [] : [`${path || '.'}: got ${got}, want ${want}`];
   }
   if (Array.isArray(want)) {
     if (!Array.isArray(got) || got.length !== want.length) return [`${path || '.'}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`];
-    return want.flatMap((w, i) => diff(got[i], w, abs, `${path}[${i}]`));
+    return want.flatMap((w, i) => diff(got[i], w, tol, `${path}[${i}]`));
   }
   if (want && typeof want === 'object') {
     if (!got || typeof got !== 'object') return [`${path || '.'}: got ${JSON.stringify(got)}, want an object`];
     const keys = new Set([...Object.keys(want), ...Object.keys(got)]);
-    return [...keys].flatMap((k) => diff(got[k], want[k], abs, `${path}.${k}`));
+    return [...keys].flatMap((k) => diff(got[k], want[k], tol, `${path}.${k}`));
   }
   return Object.is(got, want) ? [] : [`${path || '.'}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`];
 }

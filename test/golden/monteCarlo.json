@@ -14,6 +14,9 @@
   "iterations": 4000,
   "tolerance": {
     "abs": 0.06,
+    "paths": {
+      ".criticality": 0.03
+    },
     "why": "both sides draw from the same seeded stream in the same order; the app rounds each sampled duration to 0.1 day, the bridge keeps it whole, so durations differ by at most 0.05 day and criticality shares by about 0.02 (the app rounded samples tie more often)"
   },
   "cases": [

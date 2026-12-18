@@ -53,7 +53,7 @@ for (const [name, calc] of Object.entries(CALCULATORS)) {
       });
     } else {
       test(`${label} matches the app`, () => {
-        assert.deepEqual(diff(calc.bridge(c.input), c.app, golden.tolerance.abs), []);
+        assert.deepEqual(diff(calc.bridge(c.input), c.app, golden.tolerance), []);
       });
     }
   }
