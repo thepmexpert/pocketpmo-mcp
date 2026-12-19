@@ -24,9 +24,17 @@ import { makeRng } from '../lib/calculators.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.join(here, '..', 'test', 'golden');
 
+// An absent flag gives undefined (the fallbacks apply); a flag with no
+// operand is an error, so it never silently falls back to another checkout.
 function argValue(flag) {
   const i = process.argv.indexOf(flag);
-  return i > 0 ? process.argv[i + 1] : undefined;
+  if (i < 0) return undefined;
+  const value = process.argv[i + 1];
+  if (value === undefined || value === '' || value.startsWith('--')) {
+    console.error(`gen-golden: ${flag} needs a path`);
+    process.exit(2);
+  }
+  return value;
 }
 
 const app = path.resolve(argValue('--app') ?? process.env.POCKETPMO_APP ?? path.join(here, '..', '..', 'cloudpocketpmo'));

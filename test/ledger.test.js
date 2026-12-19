@@ -213,3 +213,34 @@ test('ledgerActuals: a timezone-less status timestamp is rejected, as evmMetrics
   const zoned = ledgerActuals({ statusDate: '2026-03-01T10:00Z', expenses: [{ amount: 5, date: '2026-01-01T10:00' }] });
   assert.equal(zoned.actualCost, 5);
 });
+
+test('bridge: past the cap, a row folds into the first chunk it fits (6e14 + 4e14 around a 1e15 row)', () => {
+  const day = (i) => new Date(Date.UTC(1990, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+  const expenses = [6e14, 1e15, 4e14].map((amount, i) => ({ amount, date: day(i) }));
+  for (let i = 3; i < MAX_HOSTED_EXPENSES + 1; i++) expenses.push({ amount: 1e15, date: day(i) });
+  const { input, issues } = evmInput({ ...SAMPLE, costData: { expenses } }, '2100-12-31');
+  assert.equal(input.expenses.length, MAX_HOSTED_EXPENSES);
+  assert.ok(input.expenses.every((e) => Math.abs(e.amount) <= 1e15));
+  assert.equal(input.expenses[0].amount, 1e15); // 6e14 + 4e14
+  assert.ok(issues.some((i) => i.code === 'EXPENSES_TRUNCATED'));
+});
+
+test('ledgerActuals: small amounts survive large entries that cancel', () => {
+  const r = ledgerActuals({ statusDate: '2026-12-31', expenses: [
+    { amount: 1e15, date: '2026-01-01' }, { amount: 0.06, date: '2026-01-02' }, { amount: -1e15, date: '2026-01-03' },
+    { amount: 9e14, date: '2026-01-01', type: 'committed' }, { amount: 0.01, date: '2026-01-02', type: 'committed' }, { amount: -9e14, date: '2026-01-03', type: 'committed' }
+  ] });
+  assert.equal(r.actualCost, 0.06);
+  assert.equal(r.committedCost, 0.01);
+});
+
+test('bridge: a same-day combine that would lose cents keeps a separate row', () => {
+  const expenses = [{ amount: 9e14, date: '2026-01-01' }, { amount: -9e14, date: '2026-01-02' }, { amount: 0.01, date: '2026-01-01' }];
+  const { input } = evmInput({ ...SAMPLE, costData: { expenses } }, '2026-12-31');
+  const amounts = input.expenses.map((e) => e.amount);
+  assert.ok(amounts.includes(0.01), `cent kept as its own row: ${amounts}`);
+  assert.equal(input.expenses.length, 3);
+  // ordinary amounts still combine per day
+  const small = evmInput({ ...SAMPLE, costData: { expenses: [{ amount: 0.1, date: '2026-01-01' }, { amount: 0.2, date: '2026-01-01' }] } }, '2026-12-31');
+  assert.equal(small.input.expenses.length, 1);
+});
