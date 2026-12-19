@@ -1207,8 +1207,9 @@ test('review §6.2: negative normal mean is repaired to the duration default and
 // ---------------------------------------------------------------------------
 
 // §2.3 equivalence contract: for clean DAGs the fast path must produce
-// BYTE-IDENTICAL output to cpmNetwork — including zero-duration tie
-// ordering (the stable byEfDesc sort quirk) and invalid-duration entries.
+// BYTE-IDENTICAL output to cpmNetwork — including zero-duration ties
+// (both backward passes run in reverse topological order) and
+// invalid-duration entries.
 // Randomized corpus with a seeded LCG: chains, wide fans, diamonds,
 // disconnected components, zero/ fractional / invalid durations.
 test('review §2.3: cpmNetworkFast is byte-identical to cpmNetwork on random DAGs', () => {
@@ -1217,7 +1218,7 @@ test('review §2.3: cpmNetworkFast is byte-identical to cpmNetwork on random DAG
   const DURATIONS = [0, 0.5, 1, 2, 3, 7, NaN];
   let dagCount = 0;
   // Predecessor edges point strictly backward => acyclic by construction.
-  // Durations include 0 (tie ordering in the backward sort), fractions and
+  // Durations include 0 (finish-time ties in the backward pass), fractions and
   // NaN (invalid -> coerced to 0 by the shared validity rule). rand(4)
   // allows ZERO parents => the corpus also contains disconnected
   // components (cubic round 1: the old 1+rand(3) floor made that claim
@@ -1329,11 +1330,12 @@ test('review §2.2: runMonteCarloAsync honours AbortSignal cancellation', async 
 // Bot sweep round 1 (cubic P1 + CodeRabbit convergence): reused fast-path
 // states must never leak stale ls across iterations. The fixture needs a
 // SAMPLED zero on the successor — a degenerate normal (mean 0, stdDev 0)
-// returns 0 every iteration, so ef(pred) === ef(succ) every iteration, the
-// stable byEfDesc sort processes pred FIRST, and cpmNetwork's fresh clone
-// reads succ.ls as undefined -> the maxEF fallback. With reused states,
-// succ's STALE ls from iteration N-1 replaced that fallback and corrupted
-// pred's float from iteration 2 onward (verified pre-fix: pred share < 1).
+// returns 0 every iteration, so ef(pred) === ef(succ) every iteration. The
+// old finish-order backward pass processed pred FIRST and read succ's ls
+// before it was set (a tie-order bug); the per-iteration ls reset made that
+// read the maxEF fallback, never iteration N-1's value. The backward pass
+// now runs in reverse topological order (succ first), and the reset stays
+// as a guard.
 test('bot sweep r1: fast-path state reuse never leaks stale ls into criticality', () => {
   const acts = [
     { id: 'pred', duration: 3, predecessors: [] },

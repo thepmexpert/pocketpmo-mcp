@@ -1,0 +1,654 @@
+{
+  "calculator": "cpm",
+  "source": {
+    "repository": "thepmexpert/cloudpocketpmo",
+    "commit": "8b417ae54541c20987b73201b0b01f001d8e7ca8",
+    "file": "src/utils/cpmCalculator.js",
+    "functions": [
+      "calculateCpmNetwork"
+    ]
+  },
+  "generatedBy": "scripts/gen-golden.mjs",
+  "tolerance": {
+    "abs": 1e-9,
+    "why": "exact port; float noise only"
+  },
+  "cases": [
+    {
+      "name": "single activity",
+      "input": [
+        {
+          "id": "A",
+          "duration": 5,
+          "predecessors": []
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 5,
+            "ls": 0,
+            "lf": 5,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 5,
+        "critical": [
+          "A"
+        ]
+      }
+    },
+    {
+      "name": "linear chain",
+      "input": [
+        {
+          "id": "A",
+          "duration": 3,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 4,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 2,
+          "predecessors": [
+            "B"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 3,
+            "ls": 0,
+            "lf": 3,
+            "slack": 0
+          },
+          "B": {
+            "es": 3,
+            "ef": 7,
+            "ls": 3,
+            "lf": 7,
+            "slack": 0
+          },
+          "C": {
+            "es": 7,
+            "ef": 9,
+            "ls": 7,
+            "lf": 9,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 9,
+        "critical": [
+          "A",
+          "B",
+          "C"
+        ]
+      }
+    },
+    {
+      "name": "diamond",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 5,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 3,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "D",
+          "duration": 1,
+          "predecessors": [
+            "B",
+            "C"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2,
+            "ls": 0,
+            "lf": 2,
+            "slack": 0
+          },
+          "B": {
+            "es": 2,
+            "ef": 7,
+            "ls": 2,
+            "lf": 7,
+            "slack": 0
+          },
+          "C": {
+            "es": 2,
+            "ef": 5,
+            "ls": 4,
+            "lf": 7,
+            "slack": 2
+          },
+          "D": {
+            "es": 7,
+            "ef": 8,
+            "ls": 7,
+            "lf": 8,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 8,
+        "critical": [
+          "A",
+          "B",
+          "D"
+        ]
+      }
+    },
+    {
+      "name": "parallel paths with merge node",
+      "input": [
+        {
+          "id": "A",
+          "duration": 4,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 6,
+          "predecessors": []
+        },
+        {
+          "id": "C",
+          "duration": 2,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "M",
+          "duration": 3,
+          "predecessors": [
+            "B",
+            "C"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 4,
+            "ls": 0,
+            "lf": 4,
+            "slack": 0
+          },
+          "B": {
+            "es": 0,
+            "ef": 6,
+            "ls": 0,
+            "lf": 6,
+            "slack": 0
+          },
+          "C": {
+            "es": 4,
+            "ef": 6,
+            "ls": 4,
+            "lf": 6,
+            "slack": 0
+          },
+          "M": {
+            "es": 6,
+            "ef": 9,
+            "ls": 6,
+            "lf": 9,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 9,
+        "critical": [
+          "A",
+          "B",
+          "C",
+          "M"
+        ]
+      }
+    },
+    {
+      "name": "two independent terminal activities",
+      "input": [
+        {
+          "id": "A",
+          "duration": 3,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 7,
+          "predecessors": []
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 3,
+            "ls": 4,
+            "lf": 7,
+            "slack": 4
+          },
+          "B": {
+            "es": 0,
+            "ef": 7,
+            "ls": 0,
+            "lf": 7,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 7,
+        "critical": [
+          "B"
+        ]
+      }
+    },
+    {
+      "name": "disconnected networks",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 3,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "X",
+          "duration": 4,
+          "predecessors": []
+        },
+        {
+          "id": "Y",
+          "duration": 6,
+          "predecessors": [
+            "X"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2,
+            "ls": 5,
+            "lf": 7,
+            "slack": 5
+          },
+          "B": {
+            "es": 2,
+            "ef": 5,
+            "ls": 7,
+            "lf": 10,
+            "slack": 5
+          },
+          "X": {
+            "es": 0,
+            "ef": 4,
+            "ls": 0,
+            "lf": 4,
+            "slack": 0
+          },
+          "Y": {
+            "es": 4,
+            "ef": 10,
+            "ls": 4,
+            "lf": 10,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 10,
+        "critical": [
+          "X",
+          "Y"
+        ]
+      }
+    },
+    {
+      "name": "zero-duration milestone in a chain",
+      "input": [
+        {
+          "id": "A",
+          "duration": 3,
+          "predecessors": []
+        },
+        {
+          "id": "MS",
+          "duration": 0,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "B",
+          "duration": 2,
+          "predecessors": [
+            "MS"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 6,
+          "predecessors": []
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 3,
+            "ls": 1,
+            "lf": 4,
+            "slack": 1
+          },
+          "MS": {
+            "es": 3,
+            "ef": 3,
+            "ls": 4,
+            "lf": 4,
+            "slack": 1
+          },
+          "B": {
+            "es": 3,
+            "ef": 5,
+            "ls": 4,
+            "lf": 6,
+            "slack": 1
+          },
+          "C": {
+            "es": 0,
+            "ef": 6,
+            "ls": 0,
+            "lf": 6,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 6,
+        "critical": [
+          "C"
+        ]
+      }
+    },
+    {
+      "name": "fractional (expected PERT) durations",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2.5,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 3.1666666666666665,
+          "predecessors": [
+            "A"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 5.75,
+          "predecessors": []
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2.5,
+            "ls": 0.08333333333333348,
+            "lf": 2.5833333333333335,
+            "slack": 0.08333333333333348
+          },
+          "B": {
+            "es": 2.5,
+            "ef": 5.666666666666666,
+            "ls": 2.5833333333333335,
+            "lf": 5.75,
+            "slack": 0.08333333333333348
+          },
+          "C": {
+            "es": 0,
+            "ef": 5.75,
+            "ls": 0,
+            "lf": 5.75,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 5.75,
+        "critical": [
+          "C"
+        ]
+      }
+    },
+    {
+      "name": "comma-separated predecessor string",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 3,
+          "predecessors": []
+        },
+        {
+          "id": "C",
+          "duration": 4,
+          "predecessors": "A, B"
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2,
+            "ls": 1,
+            "lf": 3,
+            "slack": 1
+          },
+          "B": {
+            "es": 0,
+            "ef": 3,
+            "ls": 0,
+            "lf": 3,
+            "slack": 0
+          },
+          "C": {
+            "es": 3,
+            "ef": 7,
+            "ls": 3,
+            "lf": 7,
+            "slack": 0
+          }
+        },
+        "unscheduled": [],
+        "projectDuration": 7,
+        "critical": [
+          "B",
+          "C"
+        ]
+      }
+    },
+    {
+      "name": "dependency cycle",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 3,
+          "predecessors": [
+            "A",
+            "C"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 1,
+          "predecessors": [
+            "B"
+          ]
+        },
+        {
+          "id": "D",
+          "duration": 4,
+          "predecessors": [
+            "A"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2,
+            "ls": 0,
+            "lf": 2,
+            "slack": 0
+          },
+          "D": {
+            "es": 2,
+            "ef": 6,
+            "ls": 2,
+            "lf": 6,
+            "slack": 0
+          }
+        },
+        "unscheduled": [
+          "B",
+          "C"
+        ],
+        "projectDuration": 6,
+        "critical": [
+          "A",
+          "D"
+        ]
+      }
+    },
+    {
+      "name": "unknown predecessor reference",
+      "input": [
+        {
+          "id": "A",
+          "duration": 2,
+          "predecessors": []
+        },
+        {
+          "id": "B",
+          "duration": 3,
+          "predecessors": [
+            "A",
+            "GHOST"
+          ]
+        },
+        {
+          "id": "C",
+          "duration": 1,
+          "predecessors": [
+            "B"
+          ]
+        }
+      ],
+      "app": {
+        "schedule": {
+          "A": {
+            "es": 0,
+            "ef": 2,
+            "ls": 0,
+            "lf": 2,
+            "slack": 0
+          }
+        },
+        "unscheduled": [
+          "B",
+          "C"
+        ],
+        "projectDuration": 2,
+        "critical": [
+          "A"
+        ]
+      },
+      "divergence": {
+        "status": "open",
+        "why": "The app leaves an activity with an unknown predecessor (and everything after it) unscheduled. The bridge drops the unknown reference, schedules the activity, and reports the bad reference in issues[]. Found by this harness; needs a decision on which behaviour is right before either side changes.",
+        "bridge": {
+          "schedule": {
+            "A": {
+              "es": 0,
+              "ef": 2,
+              "ls": 0,
+              "lf": 2,
+              "slack": 0
+            },
+            "B": {
+              "es": 2,
+              "ef": 5,
+              "ls": 2,
+              "lf": 5,
+              "slack": 0
+            },
+            "C": {
+              "es": 5,
+              "ef": 6,
+              "ls": 5,
+              "lf": 6,
+              "slack": 0
+            }
+          },
+          "unscheduled": [],
+          "projectDuration": 6,
+          "critical": [
+            "A",
+            "B",
+            "C"
+          ]
+        }
+      }
+    }
+  ]
+}

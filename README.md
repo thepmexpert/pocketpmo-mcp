@@ -52,7 +52,7 @@ crashes on bad input.
 | `pert_estimate` | `project`, `targetDuration?` | per-activity expected/variance/stdDev, roll-up, P(completion ≤ target). Assumes independent activity durations — correlated durations (shared resources, common risks) make the true variance larger; treat roll-up as optimistic |
 | `critical_path` | `project` | es/ef/ls/lf/float, critical set, project duration |
 | `monte_carlo` | `project`, `iterations?`, `targets?`, `seed?` | p10/p50/p90 (R-7), mean/σ, P(≤ target), criticalActivityFrequency |
-| `evm_metrics` | `project`, `statusDate?` | PV, EV, AC, CPI, SPI, EAC, VAC, timeline % (EAC/VAC null when CPI can't be computed, e.g. AC=0 or EV=0) |
+| `evm_metrics` | `project`, `statusDate?` | PV, EV, AC, CPI, SPI, EAC, VAC, timeline % (EAC/VAC null when CPI can't be computed, e.g. AC=0 or EV=0). AC is derived (milestone cost × progress, also as `derivedActualCost`); with a cost ledger, `ledger` adds recorded spend to the status date (`actualCostFromLedger`, `committedCostFromLedger`) beside it, never in its place |
 | `portfolio_rollup` | `statusDate?` | cross-project PERT totals + EVM aggregates over ALL projects; projects that fail to load or carry no data are skipped and reported. Independence assumed; CPI/SPI computed from summed EV/AC/PV, never averaged from project indices; PERT + EVM only (no Monte Carlo) |
 | `risk_register` | `project` | risks scored P×I, ranked |
 | `calibration_history` | `projectId?` | the project's own forecast-vs-actual record used for coaching: trail status (no_trail / insufficient_data / ready), bias label, per-series signed/absolute error means, precision trend, resolved entries newest-first (capped at 20). Omit `projectId` for a per-project status list. Fewer than 3 usable resolved entries is `insufficient_data` with no numeric claims; entries with missing or impossible dates are excluded and reported, never scored. No ratings, no peer comparison |
@@ -68,6 +68,64 @@ Design guarantees:
 - **Faithful semantics** — the calculators are ports of the app's
   `pertCalculator`, `cpmCalculator`, `monteCarloEngine`, `evmCalculator`;
   each documents its source function in `lib/calculators.js`.
+
+### Structured output and issue codes
+
+Every tool lists an `outputSchema` (`lib/outputSchemas.js`), and every
+successful result carries its payload twice: as `structuredContent` for
+clients that read structured results, and as JSON text in `content` for those
+that do not. Error results (`isError: true`) carry only the text message. In
+bridge mode the per-project tools (`pert_estimate`, `critical_path`,
+`evm_metrics`, `risk_register`, `monte_carlo`, and `calibration_history` with
+a `projectId`) answer with an envelope around PocketPMO's hosted result
+(`project`, `source`, `result`, `issues`); `portfolio_rollup` is flat, and
+`calibration_history` without a `projectId` lists the projects directory
+locally, as in local mode.
+
+Every entry in an `issues[]` array has a stable `code` and a `severity`
+(`lib/issueCodes.js`) next to its human-readable `message`, so a client can
+act on the code without parsing text. Codes are part of the contract:
+adding one is not a breaking change, renaming or removing one is. Issues
+never fail a call (warn and continue); `error` marks an item that was left
+out or has no usable result, `warning` an input that was repaired, `info` an
+adjustment within documented limits.
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `ACTIVITIES_EMPTY` | error | No activities to analyse. |
+| `ACTIVITY_ID_MISSING` | error | An activity has no id; it is left out. |
+| `DUPLICATE_ACTIVITY_ID` | error | Two activities share an id; references to it are ambiguous. |
+| `DEPENDENCY_CYCLE` | error | Activities depend on each other in a loop; they cannot be scheduled. |
+| `PREDECESSOR_UNKNOWN` | warning | A predecessor reference matches no activity; it is ignored. |
+| `DEPENDENCY_TYPE_UNSUPPORTED` | warning | A dependency declares SS/FF/SF or a lag; it is treated as finish-to-start with zero lag. |
+| `DURATION_INVALID` | warning | An activity duration is not a positive finite number; a fallback is used. |
+| `ESTIMATES_INVALID` | error | Three-point estimates are missing or invalid; the activity has no PERT statistics. |
+| `ESTIMATES_OUT_OF_ORDER` | warning | Estimates violate optimistic <= most likely <= pessimistic; they are sorted. |
+| `ACTIVITY_EXCLUDED_FROM_ROLLUP` | error | An activity has no finite statistics and is left out of the roll-up. |
+| `DISTRIBUTION_NOT_OBJECT` | warning | A distribution is not an object; the default distribution is used. |
+| `DISTRIBUTION_TYPE_UNKNOWN` | warning | A distribution type is not recognised; triangular is used. |
+| `DISTRIBUTION_PARAM_INVALID` | warning | A distribution parameter is not usable; it is replaced or clamped. |
+| `DISTRIBUTION_MEAN_IGNORED` | warning | A triangular distribution states a mean that disagrees with its triple; the mean is ignored. |
+| `DISTRIBUTION_KEY_UNKNOWN` | warning | A distribution names no known activity; it is ignored. |
+| `BUDGET_INVALID` | warning | The budget is not a usable number; 0 is used. |
+| `IN_PROGRESS_VALUE_INVALID` | warning | The in-progress value is out of range or not a number; it is clamped or defaulted. |
+| `MILESTONE_INVALID` | warning | A milestone percentage or cost is not usable; it is clamped. |
+| `MILESTONE_PROGRESS_UNKNOWN` | warning | A milestone progress value is not recognised; the milestone earns nothing. |
+| `MILESTONE_PERCENT_OVER_100` | warning | Milestone percentages total more than 100; earned value may exceed BAC. |
+| `DATE_INVALID` | warning | A date is not a valid YYYY-MM-DD date or timezone-qualified timestamp; it is not used. |
+| `DATES_MISSING` | warning | The start or finish date is missing; the timeline percentage is 0. |
+| `DATE_RANGE_INVALID` | warning | The finish date is not after the start date; the timeline percentage is 0. |
+| `EXPENSE_INVALID` | error | A cost ledger expense has no valid date, amount or type; it is left out of ledger spend. |
+| `EXPENSES_TRUNCATED` | warning | The cost ledger has more entries than PocketPMO accepts; the oldest were combined. |
+| `RISK_INVALID` | error | A risk needs an id, probability and impact on the 1-5 scale; it is left out. |
+| `RISK_DUPLICATE_ID` | error | A risk repeats an earlier risk id; it is left out. |
+| `ITERATIONS_ADJUSTED` | info | The iteration count was moved into the allowed range. |
+| `TARGETS_TRUNCATED` | warning | Targets beyond the cap were ignored. |
+| `CALIBRATION_ENTRY_INVALID` | error | A calibration entry is unusable; it is left out. |
+| `CALIBRATION_FIELD_INVALID` | warning | A calibration field is not usable; it is sent as null or a default. |
+| `CALIBRATION_VALUE_CLAMPED` | warning | A calibration value is outside the allowed range; it is clamped. |
+| `CALIBRATION_TEXT_TRUNCATED` | warning | A calibration text field is too long; it is cut. |
+| `CALIBRATION_TRAIL_TRUNCATED` | warning | Only the newest calibration entries were sent. |
 
 ## PocketPMO bridge (1.0)
 
@@ -272,7 +330,38 @@ demo/demo.mjs       real-subprocess E2E demo → markdown transcript
 contract/           shared Waffle × PocketPMO MCP contract (schema, types, fixtures)
 server.json         official MCP Registry metadata (published with mcp-publisher)
 test/               node:test suites (zero deps; run on Node ≥ 20.11)
+test/golden/        parity goldens taken from the app's calculators
 ```
+
+## Parity with the app
+
+The local calculators (the deprecated mode without `PPMO_API_KEY`) are ports of the PocketPMO app's
+(`cloudpocketpmo/src/utils/{cpmCalculator,pertCalculator,monteCarloEngine,evmCalculator}.js`),
+and they must stay faithful to them. `test/parity.test.js` enforces that:
+`test/golden/*.json` hold the app's own results for fixed cases (linear chain,
+diamond, merge node, independent terminals, disconnected networks,
+zero-duration milestones, cycles, seeded Monte Carlo runs, EVM status dates),
+each file naming the app commit it came from, and the local ports must match
+them within a stated tolerance. The harness covers the local ports only; in
+bridge mode the app's own engines answer, and `test/bridge.test.js` covers the
+mapping to them.
+
+When an app calculator changes, regenerate the goldens from an app checkout
+(with its `node_modules` installed) and port the change in the same PR:
+
+```bash
+TZ=UTC node scripts/gen-golden.mjs --app ../cloudpocketpmo
+```
+
+Divergences are allowed only where `test/golden/parity.js` lists them with a
+reason. For those, the bridge's own output is pinned, so a port change still
+fails the build until the goldens are regenerated. Today's list:
+
+| Calculator | Case | Status |
+|---|---|---|
+| CPM | unknown predecessor reference | open: the app leaves the activity unscheduled; the bridge drops the reference and reports it |
+| PERT | reversed or negative triple | deliberate: the bridge answers NaN, as the app's UI never stores one |
+| PERT probability | zero stdDev | deliberate: the bridge answers a deterministic 0 or 1 for zero spread (the app answers 50%) |
 
 ## Roadmap
 

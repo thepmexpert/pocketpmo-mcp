@@ -1,0 +1,237 @@
+{
+  "calculator": "monteCarlo",
+  "source": {
+    "repository": "thepmexpert/cloudpocketpmo",
+    "commit": "8b417ae54541c20987b73201b0b01f001d8e7ca8",
+    "file": "src/utils/monteCarloEngine.js",
+    "functions": [
+      "runMonteCarloEngine",
+      "buildDistributionsFromActivities"
+    ]
+  },
+  "generatedBy": "scripts/gen-golden.mjs",
+  "seed": 20260921,
+  "iterations": 4000,
+  "tolerance": {
+    "abs": 0.06,
+    "paths": {
+      ".criticality": 0.03
+    },
+    "why": "both sides draw from the same seeded stream in the same order; the app rounds each sampled duration to 0.1 day, the bridge keeps it whole, so durations differ by at most 0.05 day and criticality shares by about 0.02 (the app rounded samples tie more often)"
+  },
+  "cases": [
+    {
+      "name": "linear chain, explicit triangular",
+      "input": {
+        "activities": [
+          {
+            "id": "A",
+            "duration": 3,
+            "predecessors": []
+          },
+          {
+            "id": "B",
+            "duration": 4,
+            "predecessors": [
+              "A"
+            ]
+          },
+          {
+            "id": "C",
+            "duration": 2,
+            "predecessors": [
+              "B"
+            ]
+          }
+        ],
+        "distributions": {
+          "A": {
+            "type": "triangular",
+            "optimistic": 2,
+            "mostLikely": 3,
+            "pessimistic": 6
+          },
+          "B": {
+            "type": "triangular",
+            "optimistic": 3,
+            "mostLikely": 4,
+            "pessimistic": 8
+          },
+          "C": {
+            "type": "triangular",
+            "optimistic": 1,
+            "mostLikely": 2,
+            "pessimistic": 3
+          }
+        }
+      },
+      "app": {
+        "mean": 10.68,
+        "stdDev": 1.44,
+        "p50": 10.6,
+        "p90": 12.6,
+        "criticality": {
+          "A": 1,
+          "B": 1,
+          "C": 1
+        }
+      }
+    },
+    {
+      "name": "parallel paths with merge node, default distributions",
+      "input": {
+        "activities": [
+          {
+            "id": "A",
+            "duration": 4,
+            "predecessors": []
+          },
+          {
+            "id": "B",
+            "duration": 6,
+            "predecessors": []
+          },
+          {
+            "id": "C",
+            "duration": 2,
+            "predecessors": [
+              "A"
+            ]
+          },
+          {
+            "id": "M",
+            "duration": 3,
+            "predecessors": [
+              "B",
+              "C"
+            ]
+          }
+        ]
+      },
+      "app": {
+        "mean": 10.09,
+        "stdDev": 0.91,
+        "p50": 10.1,
+        "p90": 11.3,
+        "criticality": {
+          "A": 0.53,
+          "C": 0.53,
+          "M": 1,
+          "B": 0.51
+        }
+      }
+    },
+    {
+      "name": "diamond, mixed triangular and normal",
+      "input": {
+        "activities": [
+          {
+            "id": "A",
+            "duration": 2,
+            "predecessors": []
+          },
+          {
+            "id": "B",
+            "duration": 5,
+            "predecessors": [
+              "A"
+            ]
+          },
+          {
+            "id": "C",
+            "duration": 5,
+            "predecessors": [
+              "A"
+            ]
+          },
+          {
+            "id": "D",
+            "duration": 1,
+            "predecessors": [
+              "B",
+              "C"
+            ]
+          }
+        ],
+        "distributions": {
+          "A": {
+            "type": "triangular",
+            "optimistic": 1,
+            "mostLikely": 2,
+            "pessimistic": 4
+          },
+          "B": {
+            "type": "normal",
+            "mean": 5,
+            "stdDev": 1
+          },
+          "C": {
+            "type": "triangular",
+            "optimistic": 3,
+            "mostLikely": 5,
+            "pessimistic": 9
+          },
+          "D": {
+            "type": "triangular",
+            "optimistic": 1,
+            "mostLikely": 1,
+            "pessimistic": 2
+          }
+        }
+      },
+      "app": {
+        "mean": 9.66,
+        "stdDev": 1.24,
+        "p50": 9.6,
+        "p90": 11.3,
+        "criticality": {
+          "A": 1,
+          "B": 0.36,
+          "D": 1,
+          "C": 0.66
+        }
+      }
+    },
+    {
+      "name": "two independent terminal activities",
+      "input": {
+        "activities": [
+          {
+            "id": "A",
+            "duration": 5,
+            "predecessors": []
+          },
+          {
+            "id": "B",
+            "duration": 5,
+            "predecessors": []
+          }
+        ],
+        "distributions": {
+          "A": {
+            "type": "triangular",
+            "optimistic": 3,
+            "mostLikely": 5,
+            "pessimistic": 9
+          },
+          "B": {
+            "type": "triangular",
+            "optimistic": 4,
+            "mostLikely": 5,
+            "pessimistic": 7
+          }
+        }
+      },
+      "app": {
+        "mean": 6.07,
+        "stdDev": 0.94,
+        "p50": 6,
+        "p90": 7.4,
+        "criticality": {
+          "A": 0.59,
+          "B": 0.44
+        }
+      }
+    }
+  ]
+}

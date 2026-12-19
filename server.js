@@ -30,6 +30,7 @@ import {
   MonteCarloCancelledError,
   makeRng,
   evmMetrics,
+  ledgerActuals,
   validateActivities,
   validDuration,
   effectivePertTriple,
@@ -38,6 +39,8 @@ import {
   round4
 } from './lib/calculators.js';
 import { createPortfolioFold } from './lib/portfolio.js';
+import { issueCode } from './lib/issueCodes.js';
+import { LOCAL_OUTPUT_SCHEMAS, BRIDGE_OUTPUT_SCHEMAS } from './lib/outputSchemas.js';
 import {
   readTrailSummary,
   computeCalibrationHistory,
@@ -175,7 +178,7 @@ const LOCAL_TOOLS = [
   {
     name: 'evm_metrics',
     description:
-      'Earned value metrics: PV, EV, AC, CPI, SPI, EAC, VAC and timeline percentage. SEMANTICS: AC is DERIVED (milestone cost x progress under the PocketPMO export model), not ledger-recorded spend; costData.expenses are not incorporated.',
+      'Earned value metrics: PV, EV, AC, CPI, SPI, EAC, VAC and timeline percentage. SEMANTICS: AC is DERIVED (milestone cost x progress under the PocketPMO export model), not ledger-recorded spend; it is also returned as derivedActualCost. When the export has a cost ledger (costData.expenses), recorded spend to the status date is reported beside it in ledger (actualCostFromLedger, committedCostFromLedger), never substituted for AC.',
     annotations: READ_ONLY_ANNOTATIONS,
     inputSchema: {
       type: 'object',
@@ -227,7 +230,7 @@ const LOCAL_TOOLS = [
       }
     }
   }
-];
+].map((t) => ({ ...t, outputSchema: LOCAL_OUTPUT_SCHEMAS[t.name] }));
 
 // ---------------------------------------------------------------------------
 // Handlers
@@ -329,7 +332,7 @@ const LOCAL_HANDLERS = {
         !validDuration(a.duration) &&
         !(a.distribution && typeof a.distribution.mostLikely === 'number')
       ) {
-        issues.push({ activityId: a.id ?? null, field: 'duration', message: 'no usable duration; pert stats will be NaN', received: a.duration ?? null });
+        issues.push({ ...issueCode('ESTIMATES_INVALID'), activityId: a.id ?? null, field: 'duration', message: 'no usable duration; pert stats will be NaN', received: a.duration ?? null });
       }
       // Raw distribution triples bypass the app's edit-mode validation, so
       // ordering/positivity violations surface here as issues — checked on
@@ -337,6 +340,7 @@ const LOCAL_HANDLERS = {
       // same shared predicate pertStats uses.
       if (!validPertOrdering(o, m, pe)) {
         issues.push({
+          ...issueCode('ESTIMATES_INVALID'),
           activityId: a.id ?? null,
           field: 'distribution',
           message: `estimates violate optimistic <= mostLikely <= pessimistic with all values finite >= 0; pert stats will be NaN`,
@@ -355,6 +359,7 @@ const LOCAL_HANDLERS = {
     const rollup = pertRollup(detailed);
     for (const id of rollup.skipped) {
       issues.push({
+        ...issueCode('ACTIVITY_EXCLUDED_FROM_ROLLUP'),
         activityId: id,
         field: 'statistics',
         message: `activity excluded from roll-up: expected/variance are not finite (invalid or missing estimates)`
@@ -458,15 +463,31 @@ const LOCAL_HANDLERS = {
 
   evm_metrics(args) {
     const p = loadOrFail(args.project);
+    const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
     const result = evmMetrics({
       budget: p.evmData?.projectBudget ?? p.budget,
       milestones: p.evmData?.milestones ?? [],
       inProgressValue: p.evmData?.inProgressValue ?? 50,
       startDate: p.startDate,
       endDate: p.endDate,
-      statusDate: args.statusDate ?? new Date().toISOString().slice(0, 10)
+      statusDate
     });
-    return { project: p.name, ...result, read_only: true };
+    // Issue #16: AC stays derived (named explicitly as derivedActualCost);
+    // recorded spend from the cost ledger is reported beside it, as the
+    // app's hosted compute_evm does with burn_rate, never in its place.
+    const out = { project: p.name, ...result, derivedActualCost: result.actualCost };
+    const expenses = p.costData?.expenses;
+    if (Array.isArray(expenses)) {
+      const ledger = ledgerActuals({ expenses, statusDate });
+      if (ledger.asOf) out.ledger = {
+        actualCostFromLedger: ledger.actualCost,
+        committedCostFromLedger: ledger.committedCost,
+        expensesCounted: ledger.counted,
+        expensesAfterStatusDate: ledger.afterStatusDate
+      };
+      out.issues = [...result.issues, ...ledger.issues];
+    }
+    return { ...out, read_only: true };
   },
 
   portfolio_rollup(args) {
@@ -610,6 +631,7 @@ const PROJECT_DESCRIPTION_SUFFIX =
 const BRIDGE_DESCRIPTION_SUFFIXES = {
   portfolio_rollup: ' Bridge mode: each project\'s PERT and EVM numbers come from PocketPMO\'s hosted service; the portfolio sums and the CPI/SPI of those sums are taken locally. Results are flat (no `result` field); a project whose hosted call failed carries `pertError` or `evmError`.',
   monte_carlo: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. Iterations default to 2000 and are kept within 100 and PMO_MAX_ITERATIONS (at most 50000); targets within PMO_MAX_TARGETS (at most 100). A moved value is listed in `issues`.',
+  evm_metrics: ' Calculated by PocketPMO\'s hosted service from the project export (bridge mode); the result is under `result`. The cost ledger is sent along, so recorded spend comes back as `result.burn_rate` (spent, committed) while `result.metrics.ac` stays derived; ledger entries left out are listed in `issues`.',
   calibration_history: ' Bridge mode: with `projectId` the calibration is calculated by PocketPMO\'s hosted service (result under `result`); without it, the projects directory is listed locally.',
 };
 const bridgeDescription = (t) => t.description + (BRIDGE_DESCRIPTION_SUFFIXES[t.name] ?? PROJECT_DESCRIPTION_SUFFIX);
@@ -666,8 +688,8 @@ function hostedProjectHandlers(client) {
     async evm_metrics(args) {
       const p = loadOrFail(args.project);
       const statusDate = args.statusDate ?? new Date().toISOString().slice(0, 10);
-      const { input } = mapOrFail(() => evmInput(p, statusDate));
-      return envelope(p, await call('compute_evm', input));
+      const { input, issues } = mapOrFail(() => evmInput(p, statusDate));
+      return envelope(p, await call('compute_evm', input), issues);
     },
     async risk_register(args) {
       const p = loadOrFail(args.project);
@@ -699,7 +721,7 @@ function hostedProjectHandlers(client) {
         const name = displayString(project.name || label);
         const entry = { name, file };
         try { ({ input: entry.pert, ids: entry.pertIds, issues: entry.pertIssues } = pertInput(project)); } catch (e) { entry.pertSkip = e instanceof MappingError ? e.message : 'unreadable'; }
-        try { entry.evm = evmInput(project, statusDate).input; } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
+        try { ({ input: entry.evm, issues: entry.evmIssues } = evmInput(project, statusDate)); } catch (e) { entry.evmSkip = e instanceof MappingError ? e.message : 'unreadable'; }
         // The id is reserved only by a file that can be analyzed, as in the
         // local roll-up: an unusable first file does not hide a usable duplicate.
         if (entry.pert || entry.evm) seen.add(key);
@@ -713,10 +735,10 @@ function hostedProjectHandlers(client) {
         const row = { project: m.name, file: m.file, pert: null, evm: null };
         // As the local roll-up: how many declared dependency semantics were
         // sent as finish-to-start or left out, with the details.
-        if (m.pertIssues?.length) {
-          row.dependencyWarnings = m.pertIssues.length;
-          row.issues = m.pertIssues;
-        }
+        if (m.pertIssues?.length) row.dependencyWarnings = m.pertIssues.length;
+        // Dependency issues and cost-ledger issues (entries left out of spend).
+        const rowIssues = [...(m.pertIssues ?? []), ...(m.evmIssues ?? [])];
+        if (rowIssues.length) row.issues = rowIssues;
         // A failed hosted call is recorded on its row; the other projects still count.
         if (m.pert) {
           try {
@@ -817,7 +839,9 @@ export function buildToolSurface({ env = process.env, fetchImpl, sleep, log = (m
   }
   const client = createHostedClient({ config, fetchImpl, sleep, clientInfo: SERVER_INFO });
   const tools = [
-    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name) ? { ...t, description: bridgeDescription(t) } : t)),
+    ...LOCAL_TOOLS.map((t) => (BRIDGED_PROJECT_TOOLS.includes(t.name)
+      ? { ...t, description: bridgeDescription(t), outputSchema: BRIDGE_OUTPUT_SCHEMAS[t.name] }
+      : t)),
     ...HOSTED_TOOLS
   ];
   return {
@@ -838,8 +862,9 @@ const TOOLS = SURFACE.tools;
 function textResult(payload, { structured = false } = {}) {
   // §4.2: machine-readable payloads ship COMPACT — pretty-printing was
   // pure response bloat for JSON consumers (every MCP client parses this
-  // text as JSON; indentation helps no one). Tools that declare an
-  // outputSchema (the hosted compute tools) also return structuredContent.
+  // text as JSON; indentation helps no one). Every tool declares an
+  // outputSchema, so results also carry the payload as structuredContent;
+  // the text copy stays for clients that read only content (issue #17).
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
     ...(structured ? { structuredContent: payload } : {}),
