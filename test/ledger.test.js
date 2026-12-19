@@ -244,3 +244,12 @@ test('bridge: a same-day combine that would lose cents keeps a separate row', ()
   const small = evmInput({ ...SAMPLE, costData: { expenses: [{ amount: 0.1, date: '2026-01-01' }, { amount: 0.2, date: '2026-01-01' }] } }, '2026-12-31');
   assert.equal(small.input.expenses.length, 1);
 });
+
+test('bridge: an unfoldable oversized ledger is refused quickly, not after a quadratic scan', () => {
+  const day = (i) => new Date(Date.UTC(1900, 0, 1) + i * 86400000).toISOString().slice(0, 10);
+  const expenses = [];
+  for (let i = 0; i < 4 * MAX_HOSTED_EXPENSES; i++) expenses.push({ amount: 1e15, date: day(i) });
+  const t0 = Date.now();
+  assert.throws(() => evmInput({ ...SAMPLE, costData: { expenses } }, '2100-12-31'), /cannot be sent/);
+  assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+});
